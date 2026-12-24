@@ -1,0 +1,31 @@
+# 로컬 인증 정보와 환경별 설정은 제외하고 값이 비어 있는 예제만 공유한다.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.npmrc
+.pgpass
+*.pfx
+*.p12
+*.sql.gz
+*.sqlite3
+.vscode/
+.idea/
+
+# 의존성은 package-lock.json으로 복원한다. 캐시와 DB 백업은 이력에 남기지 않는다.
+node_modules/
+.cache/
+*.sqlite*
+*.db
+*.dump
+*.backup
+*.log
+
+# 참고 영상과 테스트가 루트에 생성하는 스크린샷은 로컬에만 둔다.
+/영상/
+*.mp4
+/*.jpg
+*.bundle
+Thumbs.db
+.DS_Store

@@ -1,0 +1,169 @@
+// 외부 API와 서버를 띄우지 않고 날짜, 요청 수, 전투력과 캐시의 경계를 검증한다.
+import assert from 'node:assert/strict'
+import { createLookup, recordDates } from './history.mjs'
+import { cacheSearch } from './search-cache.mjs'
+import { createNexonClient } from './nexon.mjs'
+import { openStore, cachedApi } from './storage.mjs'
+import { unlink, mkdir } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import { readPower, compare } from './power.mjs'
+
+const boundary = Date.parse('2024-04-01T02:00:00+09:00')
+assert.equal(recordDates(false, boundary - 1).at(-1), '2024-03-30')
+assert.equal(recordDates(true, boundary).at(-2), '2024-02-29')
+assert.equal(recordDates(false, boundary).at(-1), '2024-03-31')
+const missing = { final_stat: [{ stat_name: '전투력', stat_value: '' }] }
+assert.equal(readPower(missing), null)
+assert.deepEqual(compare(missing, { preset_no: 1 }, '아델'), [null, null, null])
+for (const annual of [false, true]) {
+  let calls = 0
+  const lookup = createLookup(
+    async (path) => {
+      calls++
+      switch (path) {
+        case 'id':
+          return { ocid: 'test' }
+        case 'character/basic':
+          return { character_level: 280 }
+        case 'character/stat':
+          return {
+            final_stat: [{ stat_name: '전투력', stat_value: '123,456' }],
+          }
+        case 'character/item-equipment':
+          return { preset_no: 1 }
+        case 'character/android-equipment':
+          return null
+        default:
+          throw Error(path)
+      }
+    },
+    () => null,
+  )
+  const { records } = await lookup('테스트', recordDates(annual, boundary))
+  assert.equal(calls, annual ? 53 : 29)
+  assert.equal(records.length, annual ? 13 : 7)
+  for (const row of records) {
+    assert.equal(row.power, 123456)
+    assert.equal(row.powers[0], row.power)
+    for (const key of ['stats', 'cores', 'conversion']) assert.ok(!(key in row))
+  }
+}
+// 동시 요청은 합치되 새 날짜와 실패한 검색은 다시 요청한다.
+let count = 0,
+  now = 0
+const search = cacheSearch(
+  async (name) => {
+    count++
+    if (name === '실패') throw Error('실패')
+    return count
+  },
+  { clock: () => now, ttl: 50, maxActive: 1 },
+)
+const dates = recordDates(false, boundary)
+assert.deepEqual(
+  await Promise.all([search('하나', dates), search('하나', dates)]),
+  [1, 1],
+)
+assert.equal(await search('하나', dates), 1)
+now = 50
+assert.equal(await search('하나', dates), 2)
+assert.equal(await search('하나', recordDates(false, boundary - 1)), 3)
+await assert.rejects(search('실패', dates), /실패/)
+await assert.rejects(search('실패', dates), /실패/)
+assert.equal(count, 5)
+console.log('PASS  날짜 경계, API 요청 수, 전투력 누락과 검색 캐시')
+
+// 9레벨당 주스탯, 소수점 크리티컬 데미지, 보공의 축약 표기를 독립적으로 대조한다.
+const stats = {
+  final_stat: Object.entries({
+    STR: 1000,
+    DEX: 200,
+    공격력: 100,
+    전투력: 420000,
+  }).map(([stat_name, stat_value]) => ({ stat_name, stat_value })),
+}
+const equip = {
+  preset_no: 1,
+  item_equipment: [{}],
+  item_equipment_preset_2: [
+    { potential_option_1: '캐릭터 기준 9레벨당 STR +1(최대 300레벨)' },
+  ],
+  item_equipment_preset_3: [
+    {
+      potential_option_1: '보스 데미지 +10%',
+      additional_potential_option_1: '크리티컬 데미지 +1.5%',
+    },
+  ],
+}
+assert.deepEqual(compare(stats, equip, '아델', 280), [
+  420000,
+  432400,
+  Math.round((420000 * 1.1 * 136.5) / 135),
+])
+
+// 동시 작업 한도, 대기열 한도와 순서를 검사한다. 중복 검색은 대기 슬롯을 소비하지 않는다.
+const order = []
+let unblock
+const gate = new Promise((resolve) => {
+  unblock = resolve
+})
+const queued = cacheSearch(
+  async (name) => {
+    order.push(name)
+    await gate
+    return name
+  },
+  { maxActive: 1, maxWaiting: 1 },
+)
+const pending = [queued('가', dates), queued('나', dates), queued('나', dates)]
+await assert.rejects(queued('다', dates), (e) => e.reason === 'busy')
+unblock()
+assert.deepEqual(await Promise.all(pending), ['가', '나', '나'])
+assert.deepEqual(order, ['가', '나'])
+
+// 실제 캐시 파일을 닫았다 다시 열고 중복 날짜와 만료 기록을 확인한다.
+// 실행마다 새 파일을 사용하므로 개발 중인 서버의 저장 내용은 변경하지 않는다.
+await mkdir(new URL('./.cache/', import.meta.url), { recursive: true })
+const file = fileURLToPath(
+  new URL('./.cache/test-' + randomUUID() + '.sqlite', import.meta.url),
+)
+let store = await openStore({ file, url: null })
+try {
+  let requests = 0
+  const api = async () => ({ 번호: ++requests })
+  const request = cachedApi(api, store)
+  const params = { ocid: 'test', date: dates[0] }
+  const read = (fn) => fn('character/stat', params)
+  await Promise.all([read(request), read(request)])
+  assert.equal(requests, 1)
+  await store.put('expired', { 번호: 3 }, -100)
+  assert.equal(await store.get('expired'), null)
+  await store.close()
+  store = await openStore({ file, url: null })
+  assert.deepEqual(await read(cachedApi(api, store)), { 번호: 1 })
+  assert.equal(requests, 1)
+} finally {
+  await store.close()
+  await unlink(file)
+}
+console.log('PASS  레벨 잠재, 동시 검색 대기열, SQLite 재시작과 만료')
+
+// 가짜 시계로 429 재시도 한 번과 이후 전체 요청의 일시 중단을 확인한다.
+let time = 0,
+  attempts = 0
+const limited = createNexonClient('dummy', {
+  clock: () => time,
+  wait: async (ms) => {
+    time += ms
+  },
+  request: async () => {
+    attempts++
+    return new Response(null, { status: 429 })
+  },
+})
+await assert.rejects(limited('id', {}), (e) => e.reason === 'limit')
+await assert.rejects(limited('id', {}), (e) => e.reason === 'limit')
+assert.equal(attempts, 2)
+assert.equal(time, 2000)
+console.log('PASS  한도 초과 시 재시도와 공통 대기')

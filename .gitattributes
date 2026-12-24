@@ -1,0 +1,5 @@
+# 텍스트는 운영체제에 관계없이 LF로 관리하고 이미지와 글꼴의 원본 바이트는 유지한다.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.woff2 binary

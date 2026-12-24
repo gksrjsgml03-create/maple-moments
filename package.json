@@ -1,0 +1,17 @@
+{
+  "name": "maple-moments",
+  "private": true,
+  "scripts": {
+    "test": "node check-server.mjs && node check.mjs",
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "test:server": "node check-server.mjs && node check-history.mjs",
+    "test:live": "node --env-file=.env check-gear.mjs"
+  },
+  "dependencies": {
+    "galmuri": "^2.40.3",
+    "pg": "^8.23.1",
+    "playwright-core": "^1.66.1",
+    "pngjs": "^7.0.0",
+    "prettier": "^3.10.3"
+  }
+}

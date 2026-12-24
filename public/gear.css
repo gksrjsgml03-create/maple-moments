@@ -1,0 +1,483 @@
+/* 카드 바깥의 공간도 무대로 쓴다. 기존 마스크가 있으면 가까워진 카드의 끝이 잘린다. */
+#stage {
+  mask-image: none;
+  perspective: 900px;
+}
+body.play {
+  overflow: hidden;
+}
+#stage article {
+  background: linear-gradient(155deg, #222756f7, #131638f5 58%, #0e1231fa);
+  backface-visibility: hidden;
+}
+#stage article[aria-hidden='true'] {
+  border-color: #a0cfff;
+  box-shadow:
+    0 0 42px #778cff95,
+    inset 0 0 23px #3478ea77;
+}
+#stage article:nth-child(3n)[aria-hidden='true'] {
+  border-color: #ffbbea;
+  background: linear-gradient(145deg, #543163, #131638);
+}
+#stage article:nth-child(3n + 2)[aria-hidden='true'] {
+  border-color: #90faee;
+  background: linear-gradient(145deg, #1c546a, #141539);
+}
+#stage article:last-child {
+  background: linear-gradient(#482844fa, #151738);
+}
+/* 오른쪽 공중에 놓인 인벤토리. 폭은 5열이 카드나 상단 버튼과 겹치지 않도록 제한한다. */
+#gearDock {
+  position: fixed;
+  top: 51%;
+  left: calc(50% + min(24vw, 295px));
+  width: min(24vw, 37dvh, 324px);
+  transform: translateY(-50%) perspective(1000px) rotateY(-11deg) rotateZ(2deg);
+  transition: transform 0.28s;
+}
+#gearDock:hover,
+#gearDock:focus-within {
+  transform: translateY(-50%) scale(1.035);
+}
+.gearPanel {
+  background: linear-gradient(150deg, #252b53f5, #0b1130f7);
+  border: 1px solid #a6cdffbf;
+  padding: 5%;
+  border-radius: 18px;
+  box-shadow:
+    0 0 26px #6aa8ff66,
+    inset 0 0 16px #6a94ff44;
+  text-align: center;
+}
+.gearPanel h3 {
+  font: clamp(13px, 1.12vw, 20px) pixel;
+  margin: 0 0 5px;
+  letter-spacing: 0.09em;
+  color: #ffdf99;
+}
+.gearPanel small {
+  display: block;
+  color: #ccd7fa;
+  font-size: clamp(11px, 0.93vw, 14px);
+}
+.slotGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  margin: 12px 0;
+}
+.slot,
+.emptySlot {
+  border-radius: 7px;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+}
+.slot {
+  border: 2px solid var(--grade);
+  background: linear-gradient(#f5f8ffed, #a9b9d7);
+  box-shadow: inset 0 0 4px #0c144644;
+}
+.slot:hover,
+.slot:focus-visible {
+  z-index: 1;
+  box-shadow: 0 0 11px var(--grade);
+  transform: scale(1.15);
+}
+.itemIcon {
+  display: grid;
+  place-items: center;
+  font-size: clamp(17px, 1.8vw, 27px);
+  color: #232941;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+}
+.itemIcon img {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  object-fit: contain;
+  width: 90%;
+  height: 90%;
+  image-rendering: pixelated;
+}
+/* 이미지의 절대 배치로 인해 빈 그리드 트랙이 0px로 접히지 않도록 고정한다. */
+.slot {
+  position: relative;
+}
+.slot .itemIcon {
+  position: absolute;
+  inset: 0;
+}
+.emptySlot {
+  background: #070e2855;
+  border: 1px solid #66709855;
+  font-size: 10px;
+  color: #a2b0d5;
+}
+#openGear {
+  display: none;
+}
+#inventory,
+#details {
+  overscroll-behavior: contain;
+  max-height: 90dvh;
+  padding: 0;
+  border-radius: 18px;
+  scrollbar-width: thin;
+  scrollbar-color: #9899ac #14151e;
+}
+#inventory {
+  width: min(92vw, 380px, 58dvh);
+  border: 0;
+}
+#inventory .itemIcon {
+  font-size: 24px;
+}
+.dismiss {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  background: #2b3148;
+  color: white;
+  font: 22px Arial;
+  z-index: 2;
+}
+/* 옵션창. 합계는 청록색, 괄호 안의 기여분은 범례와 같은 색으로 표시한다. */
+#details {
+  background: #141519fc;
+  border: 1px solid #666a72;
+  width: min(93vw, 420px);
+  box-shadow: 0 20px 90px #000b;
+  line-height: 1.65;
+  font-size: 15px;
+}
+#stats {
+  padding: 24px 20px;
+}
+.stars {
+  display: flex;
+  gap: 0 10px;
+  max-width: 300px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 0 auto;
+  color: #ffd657;
+  font-size: 16px;
+  line-height: 1.3;
+}
+.itemName {
+  font:
+    bold 22px/1.35 'Malgun Gothic',
+    sans-serif;
+  color: white;
+  text-align: center;
+  margin: 14px 12px 4px;
+}
+.grade {
+  text-align: center;
+  color: #bbc0cf;
+}
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 0;
+  margin: 14px 0;
+  border-block: 1px dashed #535562;
+}
+.summary .itemIcon {
+  height: 76px;
+  width: 76px;
+  border-radius: 12px;
+  border: 3px solid #a0ea55;
+  background: #fff;
+  font-size: 38px;
+}
+.legend {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.optionLine b {
+  color: #62e9ed;
+}
+#stats h3 {
+  border-top: 1px dashed #565861;
+  margin: 14px 0 4px;
+  padding-top: 10px;
+  color: #ffdc64;
+  font-size: 16px;
+}
+.add {
+  color: #ffc92d;
+}
+.etc {
+  color: #aaa1ff;
+}
+.starforce {
+  color: #baff34;
+}
+.exceptional {
+  color: #ff92bb;
+}
+#stats p {
+  white-space: pre-line;
+  color: #bfc5d9;
+}
+@media (max-width: 1030px), (max-height: 560px) {
+  #gearDock {
+    display: none;
+  }
+  #openGear {
+    display: inline-flex;
+    position: fixed;
+    z-index: 6;
+    left: calc(50% + 85px);
+    top: calc(4vh + 52px);
+    font-size: 13px;
+    color: #ffdc97;
+    border: 1px solid #deaa56;
+    border-radius: 7px;
+    padding: 6px 10px;
+    background: #171d3e;
+  }
+  #filter {
+    left: calc(50% - 43px);
+  }
+  #stage article {
+    width: min(79vw, 430px);
+  }
+}
+@media (max-aspect-ratio: 1/1) and (max-width: 1030px) {
+  #openGear {
+    top: calc(9dvh + 44px);
+  }
+}
+@media (max-height: 700px) {
+  #openGear {
+    top: calc(2% + 34px);
+  }
+}
+@media (max-width: 440px) {
+  .stars {
+    max-width: 235px;
+    font-size: 13px;
+  }
+  #stats {
+    padding: 24px 14px;
+  }
+  #details {
+    font-size: 14px;
+  }
+}
+
+/* 결산에서는 가운데 기록 카드 양옆으로 첫날과 마지막 날의 장비판을 정렬한다. */
+#gearDock.paired {
+  --board: min(24vw, 37dvh, 324px);
+  left: 50%;
+  width: min(96vw, calc(2 * var(--board) + 540px));
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.paired .gearGroup {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+#gearDock.paired .gearPanel {
+  width: var(--board);
+  padding: calc(var(--board) * 0.05);
+  pointer-events: auto;
+}
+.paired .gearPanel:first-child h3,
+.columnDate {
+  color: #96e7ff;
+}
+.paired .gearPanel:last-child h3,
+.gearColumn:last-child .columnDate {
+  color: #ffdc82;
+}
+.changed::after {
+  content: '◆';
+  color: #ffdf65;
+  background: #271a48;
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  font: bold 12px/15px sans-serif;
+  width: 15px;
+  border-radius: 50%;
+  border: 1px solid #ffcf62;
+}
+.slot.changed {
+  color: #191a33;
+  font-size: 10px;
+}
+#details.paired {
+  width: min(96vw, 860px);
+}
+#details.paired #stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+/* 두 날짜가 같은 장비창 모양을 쓰되 제목은 긴 내용을 스크롤해도 남긴다. */
+#details.paired .gearColumn {
+  min-width: 0;
+}
+#details.paired .columnDate {
+  position: sticky;
+  top: -24px;
+  z-index: 1;
+  background: #141519;
+  padding: 10px 0;
+}
+#details.paired .dismiss {
+  position: sticky;
+  float: right;
+  top: 8px;
+  margin-right: 8px;
+  z-index: 3;
+}
+#details .equippedNote {
+  color: #ffcf78;
+}
+.columnDate {
+  display: block;
+  text-align: center;
+  margin: 0 0 15px;
+}
+#inventory.paired {
+  width: min(97vw, 720px);
+  padding: 38px 6px 8px;
+}
+#inventory.paired .gearPanel {
+  width: 49%;
+  padding: 2%;
+}
+#inventory.paired .slotGrid {
+  gap: 2px;
+}
+#inventory.paired .slot {
+  border-width: 1px;
+}
+#inventory.paired .emptySlot {
+  font-size: 8px;
+  overflow: hidden;
+}
+#inventory.paired .itemIcon {
+  font-size: 16px;
+}
+@media (max-width: 640px) {
+  #details.paired #stats {
+    display: block;
+  }
+  .gearColumn + .gearColumn {
+    border-top: 1px dashed #9297aa;
+    margin-top: 20px;
+    padding-top: 16px;
+  }
+  #inventory.paired .changed::after {
+    font-size: 8px;
+    line-height: 10px;
+    width: 10px;
+  }
+}
+/* 아이콘과 등급 배지는 같은 팔레트를 사용한다. 노란색에는 주문서 이외의 기타 강화도 포함된다. */
+#stats .summary .itemIcon {
+  border-color: var(--grade);
+  box-shadow: 0 0 9px color-mix(in srgb, var(--grade) 25%, transparent);
+}
+#stats .rank {
+  color: var(--grade);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+#stats div.rank {
+  justify-content: center;
+  font-weight: 700;
+}
+.rankBadge {
+  display: inline-grid;
+  place-items: center;
+  background: var(--grade);
+  border: 1px solid #fff;
+  border-radius: 4px;
+  color: #151515;
+  font: bold 14px/17px Arial;
+  width: 18px;
+  height: 18px;
+}
+.soulTitle {
+  text-align: center;
+  color: #c1fa28;
+  font-weight: bold;
+  margin-top: 12px;
+}
+.soulTitle + .itemName {
+  margin-top: 2px;
+}
+#stats .etc {
+  color: #ffce23;
+}
+#stats .starforce {
+  color: #ada0ff;
+}
+#stats .add {
+  color: #b0f526;
+}
+#stats .legend {
+  flex-wrap: wrap;
+}
+
+/* 프리셋 등급의 테두리를 가리지 않게 바깥에는 금빛, 안쪽에는 가느다란 반사광을 준다.
+   2초가 한 주기다. 움직임을 줄여도 외곽선과 ◆ 표식은 남는다. */
+.slot.dailyChange {
+  outline: 2px solid #ffdf78;
+  box-shadow: 0 0 10px 2px #ffac39bb;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .slot.dailyChange::before {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+    pointer-events: none;
+    animation: gearPulse 2s ease-in-out infinite;
+  }
+  .slot.dailyChange .itemIcon::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        115deg,
+        transparent 40%,
+        #fffadcc9 50%,
+        transparent 60%
+      )
+      100% 0 / 350% 100%;
+    animation: gearGlint 2s ease-out infinite;
+    pointer-events: none;
+  }
+}
+@keyframes gearPulse {
+  50% {
+    box-shadow: 0 0 13px 3px #ffe28c;
+  }
+}
+@keyframes gearGlint {
+  45%,
+  100% {
+    background-position: 0 0;
+  }
+}

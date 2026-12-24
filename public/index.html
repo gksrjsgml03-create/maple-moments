@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>메이플 모먼트 | 나의 성장 기록</title
+  ><link rel="icon" href="leaf.svg" /><link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="gear.css" />
+  <body>
+    <!-- 배경 그림과 별빛 캔버스는 입력을 받지 않고 카드 뒤에서만 움직인다. -->
+    <div id="sky"></div>
+    <canvas aria-hidden="true"></canvas>
+    <header>
+      <button id="home"><img src="leaf.svg" alt="" />Maple Moments</button>
+      <nav>
+        <button id="sound" aria-label="배경 음악" aria-pressed="false">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 10v4h4l5 5V5l-5 5z" />
+            <path id="wave" d="m16 10 5 5m0-5-5 5" />
+          </svg></button
+        ><button id="help"><span>?</span>이용 방법</button>
+      </nav>
+    </header>
+    <main>
+      <div class="tag">MAPLESTORY / GROWTH LOG</div>
+      <h1>메이플 <em>모먼트</em></h1>
+      <p>일주일의 성장 일기와 1년의 모험 기록</p>
+      <form>
+        <svg viewBox="0 0 24 24">
+          <circle cx="10" cy="10" r="7" />
+          <path d="m15 15 6 6" /></svg
+        ><input
+          aria-label="캐릭터 닉네임"
+          placeholder="캐릭터 닉네임을 입력하세요"
+          required
+          maxlength="12"
+          autocomplete="off"
+        /><button aria-label="기록 검색">
+          <svg viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7" /></svg>
+        </button>
+      </form>
+    </main>
+    <!-- 기간과 비교 기준은 카드를 다시 그려도 유지하는 고정 메뉴다. -->
+    <section hidden>
+      <div id="tabs">
+        <button data-mode="week">7일 성장 일기</button
+        ><button data-mode="year">1년 결산</button>
+      </div>
+      <label id="filter"
+        >장비 프리셋
+        <select id="preset">
+          <option value="auto" selected>자동 고정</option>
+          <option value="0">실제 착용</option>
+          <option value="1">1번만</option>
+          <option value="2">2번만</option>
+          <option value="3">3번만</option>
+        </select></label
+      >
+      <button id="openGear" type="button">장비 보기</button>
+      <div id="stage"></div>
+      <!-- 같은 장비판을 넓은 화면에서는 카드 옆에, 좁은 화면에서는 대화상자 안에 둔다. -->
+      <aside id="gearDock"></aside>
+      <div id="timeline"></div>
+      <footer>
+        <button id="prev" aria-label="이전 장면">↑</button
+        ><span id="hint"></span
+        ><button id="next" aria-label="다음 장면">↓</button>
+      </footer>
+    </section>
+    <div id="status" role="status" hidden></div>
+    <dialog>
+      <button id="close" aria-label="닫기">×</button>
+      <h2>모험 기록 보는 법</h2>
+      <p>
+        장비판의 아이템을 누르면 강화 수치와 잠재옵션이 열려요. 작은 화면에서는
+        ‘장비 보기’를 누르세요. 금빛 ◆ 부위를 누르면 직전 기록과 비교할 수
+        있어요.
+      </p>
+      <p>소리 버튼 왼쪽에서 다른 캐릭터를 바로 검색할 수 있어요.</p>
+      <p>
+        휠을 내리거나 화면을 위로 쓸어 올리면 다음 기록이 나타나요. 방향키로도
+        이동할 수 있어요.
+      </p>
+      <p>
+        7일 일기는 하루 단위로, 1년 결산은 한 달 간격으로 레벨과 경험치 진행률,
+        전투력을 비교해요. 조회되지 않은 날짜는 건너뛰어요.
+      </p>
+      <p>
+        최신 기록의 최고 전투력 세팅을 기준으로 비교해요. 장비와 잠재 구성이
+        다른 번호로 이동한 것으로 보이면 ‘세팅 추적’ 표시와 함께 해당 번호를
+        사용해요. 같은 번호만 비교하려면 1~3번을 직접 선택하세요. 동점이거나
+        비교가 어려우면 드롭률·메소 획득량 잠재가 적은 번호를 우선해요. ‘실제
+        착용’을 선택하면 날짜별 넥슨 원본으로 돌아가요. 칭호와 안드로이드는 그날
+        실제 착용 기준이에요.
+      </p>
+      <p>
+        미착용 장비는 스탯, 공격력·마력, 보공과 데미지, 크리티컬 데미지 차이로
+        추정해요. 세트 효과와 스킬은 고정하므로 실제 적용한 값이나 보스용 번호와
+        다를 수 있어요.
+      </p>
+      <small>Data based on NEXON Open API</small>
+    </dialog>
+    <dialog id="inventory" aria-label="장비 목록">
+      <button class="dismiss" aria-label="장비 목록 닫기">×</button>
+    </dialog>
+    <dialog id="details" aria-label="장비 정보">
+      <button class="dismiss" aria-label="옵션 닫기">×</button>
+      <div id="stats"></div>
+    </dialog>
+    <script src="gear.js"></script>
+    <script src="presets.js"></script>
+    <script src="cards.js"></script>
+    <script src="scene.js"></script>
+    <script src="sound.js"></script>
+    <script src="search.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

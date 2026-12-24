@@ -1,0 +1,3 @@
+#!/bin/sh
+# 커밋 직전 작업 폴더가 아닌 실제 인덱스를 검사한다.
+exec node check-public.mjs staged

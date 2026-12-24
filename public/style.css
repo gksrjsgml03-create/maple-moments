@@ -1,0 +1,740 @@
+/* 공통 글꼴과 배경. body 직계 canvas는 별빛, 카드 내부 canvas는 외형이다. */
+@font-face {
+  font-family: pixel;
+  src: url(Galmuri11-Bold.woff2);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: white;
+  font:
+    16px 'Malgun Gothic',
+    sans-serif;
+  overflow-x: hidden;
+  text-align: center;
+  background: #090b26;
+}
+[hidden] {
+  display: none !important;
+}
+#sky,
+body > canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: -1;
+}
+button,
+input {
+  font: inherit;
+  border: none;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: 0.2s;
+}
+button:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.14);
+}
+button:focus-visible {
+  outline: 3px solid #ffce62;
+  outline-offset: 4px;
+}
+/* 상단 메뉴와 닉네임 입력 */
+header,
+nav,
+#home,
+form,
+footer,
+#tabs {
+  display: flex;
+  align-items: center;
+}
+header {
+  position: fixed;
+  inset: 0 0 auto;
+  justify-content: space-between;
+  z-index: 5;
+  padding: clamp(18px, 3.7vh, 44px) 4vw;
+  pointer-events: none;
+}
+#home {
+  gap: 11px;
+  font: clamp(16px, 1.55vw, 26px) pixel;
+}
+#home img {
+  width: 1.45em;
+  transform: rotate(-13deg);
+}
+nav {
+  gap: 12px;
+}
+nav button,
+footer button,
+#tabs {
+  border: 1px solid #ffffff54;
+  height: 42px;
+  font-weight: bold;
+  font-size: 14px;
+  gap: 8px;
+  backdrop-filter: blur(8px);
+}
+#sound,
+footer button {
+  width: 42px;
+}
+#help {
+  padding: 0 17px;
+}
+#help span {
+  border: 1.7px solid;
+  border-radius: 50%;
+  width: 17px;
+  font: 700 12px/14px Arial;
+}
+svg {
+  width: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+main {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  transform: translateY(-50%);
+  padding: 0 5vw;
+  top: 39%;
+}
+.tag {
+  font: clamp(11px, 1vw, 17px) pixel;
+  letter-spacing: 0.26em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+.tag:before,
+.tag:after {
+  content: '';
+  height: 1px;
+  width: 36px;
+  background: #97512a;
+}
+h1 {
+  font: clamp(40px, min(6.3vw, 10vh), 118px)/1.18 pixel;
+  letter-spacing: -0.055em;
+  margin: 2.2vh 0 2.6vh;
+  color: #faf8f4;
+  text-shadow: 0 0.055em #685948;
+}
+em {
+  font-style: normal;
+}
+main p {
+  font-size: clamp(14px, 1.3vw, 22px);
+  letter-spacing: -0.04em;
+  margin: 0;
+  color: #fcf3e8;
+}
+form {
+  margin: 4.5vh auto 0;
+  width: min(510px, 84vw);
+  padding: 8px 8px 8px 22px;
+  gap: 14px;
+  border: 1px solid #63605b;
+  box-shadow: 0 5px 0 #0a0a0a;
+  border-radius: 12px;
+  color: #bbb;
+}
+form:focus-within {
+  outline: 3px solid #ffd274;
+}
+form svg {
+  width: 24px;
+}
+input {
+  cursor: text;
+  min-width: 0;
+  flex: 1;
+  outline: none;
+  font-size: 17px;
+  letter-spacing: -0.035em;
+  color: white;
+}
+input::placeholder {
+  color: #aaa;
+}
+form button {
+  width: 56px;
+  height: 50px;
+  background: linear-gradient(#ffad4a, #ff762d);
+  color: white;
+  box-shadow: inset 0 -3px #e56524;
+  border-radius: 7px;
+}
+form button svg {
+  stroke-width: 2.6;
+  width: 27px;
+}
+#status,
+dialog {
+  border: 1px solid #828ac3;
+  color: white;
+  padding: 24px;
+  width: min(90vw, 430px);
+}
+#status {
+  position: fixed;
+  bottom: 6%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  font-size: 14px;
+  line-height: 1.6;
+  box-shadow: 0 6px 24px #13114280;
+  white-space: pre-line;
+}
+dialog {
+  text-align: left;
+  line-height: 1.7;
+}
+dialog::backdrop {
+  background: #050d39aa;
+  backdrop-filter: blur(6px);
+}
+dialog h2 {
+  font: 22px pixel;
+  color: #ff942c;
+}
+#close {
+  float: right;
+  font-size: 24px;
+}
+small {
+  color: #bbb9b5;
+}
+/* 날짜 이동과 카드 레이아웃. 원근 거리는 scene.js와 맞춘다. */
+#tabs,
+#stage,
+footer,
+#timeline {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+}
+#tabs {
+  top: 4vh;
+  padding: 4px;
+  white-space: nowrap;
+  z-index: 6;
+}
+#tabs button {
+  padding: 0 17px;
+  height: 100%;
+}
+.active {
+  background: #ff9d32;
+  color: #24170b;
+}
+#stage {
+  perspective: 900px;
+  width: 100%;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  height: min(69dvh, 710px);
+  top: 51%;
+  mask-image: linear-gradient(transparent, #000 4%, #000 96%, transparent);
+}
+article {
+  position: absolute;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
+  will-change: transform, opacity;
+  inset: 4% 0;
+  padding: 1vh 0;
+  width: min(91vw, 460px);
+  border: 1px solid #fbe3a2;
+  border-radius: 20px;
+  background: linear-gradient(#0f1634db, #202054ee 42%, #0c112bef 68%);
+  box-shadow:
+    inset 0 0 0 5px #141733,
+    inset 0 0 0 6px #ffc37855,
+    0 0 46px #7999ff70;
+}
+article h2,
+article p {
+  margin: 0;
+}
+article h2 {
+  font: clamp(18px, 3vh, 26px) pixel;
+  max-width: 96%;
+  font-size: min(5vw, 3vh, 26px);
+  overflow-wrap: anywhere;
+}
+article b {
+  font: clamp(24px, 4.8vh, 46px) pixel;
+  color: #ffda80;
+}
+article strong {
+  font-size: clamp(11px, 1.65vh, 15px);
+  color: #a8f5dc;
+}
+article small {
+  font-size: clamp(11px, 1.7vh, 15px);
+  color: #bbb9b5;
+}
+article p {
+  font-size: clamp(13px, 2vh, 18px);
+  color: #ceccc9;
+}
+.chart {
+  height: 17%;
+  display: flex;
+  align-items: end;
+  width: 77%;
+  gap: 5px;
+}
+.chart i {
+  flex: 1;
+  background: linear-gradient(#ffeaa1, #fe875b);
+  border-radius: 4px;
+}
+#timeline {
+  display: flex;
+  gap: 4px;
+  width: min(75vw, 370px);
+  bottom: 10.5%;
+  z-index: 4;
+}
+#timeline button {
+  height: 22px;
+  flex: 1;
+}
+#timeline button:before {
+  content: '';
+  width: 100%;
+  height: 4px;
+  background: #ffffff55;
+  border-radius: 6px;
+}
+#timeline button.seen:before {
+  background: #ffd275;
+}
+footer {
+  gap: 18px;
+  white-space: nowrap;
+  font-size: 14px;
+  bottom: 2.7%;
+  z-index: 4;
+}
+footer button {
+  font-size: 20px;
+}
+body.play {
+  overscroll-behavior: none;
+  touch-action: manipulation;
+}
+article[aria-hidden='true'] {
+  cursor: pointer;
+}
+header button {
+  pointer-events: auto;
+}
+#sound[aria-pressed='true'] {
+  color: #ffcf62;
+}
+article:last-child b {
+  font-size: min(7vw, 4.5vh, 40px);
+  white-space: nowrap;
+}
+article:last-child small {
+  font-size: min(3vw, 14px);
+}
+
+nav button,
+footer button,
+#tabs,
+#status,
+dialog {
+  border-radius: 9px;
+}
+#tabs button,
+.active {
+  border-radius: 6px;
+}
+article small:first-child {
+  font: clamp(11px, 1.7vh, 15px) pixel;
+  color: #ffc481;
+}
+.xp,
+.power {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  width: 84%;
+  font-size: clamp(12px, 1.75vh, 16px);
+  color: #dad8d4;
+}
+.xp {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.xp b,
+.power b {
+  font:
+    700 clamp(15px, min(2.6vh, 4.4vw), 23px) Arial,
+    sans-serif;
+  color: #ffbe56;
+}
+.power b {
+  color: white;
+}
+meter {
+  width: 100%;
+  height: 12px;
+}
+meter::-webkit-meter-bar {
+  background: #0b0b0b;
+  border: none;
+}
+meter::-webkit-meter-optimum-value {
+  background: #b2d930;
+}
+#filter {
+  position: fixed;
+  top: calc(4vh + 52px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 13px;
+  z-index: 6;
+  color: #fff;
+  text-shadow: 0 2px 4px #08051f;
+}
+select {
+  color: #ffd299;
+  border: 1px solid #555;
+  border-radius: 5px;
+  padding: 5px;
+  cursor: pointer;
+}
+/* 배경색·테두리와 캐릭터 영역 크기, 캐릭터 배율을 여기서 조절한다. */
+:root {
+  --panel: #0e1232ed;
+  --panel-edge: #bcc3ff66;
+  --portrait-height: 43%;
+  --avatar-size: 96%;
+  --aura: #92ddff;
+}
+#sky {
+  background:
+    linear-gradient(#0b103a44, #120d3455),
+    url(sky.png) center/cover;
+}
+.tag,
+em {
+  color: #ffd47e;
+  text-shadow: 0 3px 4px #2c0d32;
+}
+.play #sky {
+  background:
+    radial-gradient(ellipse at 50% 46%, #372d8e99 8%, #0d103297 48%, #030716e8),
+    url(sky.png) center/cover;
+}
+nav button,
+footer button,
+#tabs,
+#status,
+dialog,
+form,
+select {
+  background: var(--panel);
+  border-color: var(--panel-edge);
+}
+article:last-child {
+  background: linear-gradient(#452849ee, #111632fa);
+  box-shadow: 0 0 55px #ffae4480;
+}
+.portrait {
+  height: var(--portrait-height);
+  width: 94%;
+  display: grid;
+  place-items: center;
+  position: relative;
+  font-size: 13px;
+  background: radial-gradient(
+    ellipse 42% 78% at 50% 62%,
+    #adafff80,
+    #6266df33 70%,
+    transparent
+  );
+}
+.portrait:before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 62%;
+  height: 13%;
+  border-radius: 50%;
+  border: 1px solid var(--aura);
+  box-shadow:
+    0 0 12px #91bcff,
+    inset 0 0 15px #64b2ff;
+}
+.portrait canvas {
+  position: absolute;
+  width: 100%;
+  height: var(--avatar-size);
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 8px #e7bcff85);
+}
+.compare {
+  display: flex;
+  justify-content: center;
+  width: 96%;
+  gap: 5px;
+  font-size: clamp(10px, 1.45vh, 13px);
+  color: #bec8e7;
+}
+.compare span {
+  flex: 1;
+  padding: 5px 2px;
+  border-radius: 6px;
+  background: #ffffff0b;
+  line-height: 1.4;
+}
+.powerDelta {
+  display: inline-block;
+  white-space: nowrap;
+  padding-inline: 5px;
+  border-left: 1px solid #ffffff47;
+}
+.compare .winner {
+  color: #ffe2a3;
+  background: #e8ac4b22;
+}
+/* 기록 화면에서는 검색 폼을 소리 버튼과 같은 높이로 맞춘다. */
+nav form {
+  pointer-events: auto;
+  width: clamp(172px, 17vw, 260px);
+  height: 42px;
+  margin: 0;
+  padding: 4px 4px 4px 12px;
+  border-radius: 10px;
+  gap: 8px;
+  box-shadow: none;
+}
+nav form input {
+  font-size: 14px;
+}
+nav form svg {
+  width: 18px;
+}
+nav form button {
+  width: 34px;
+  height: 100%;
+  border: none;
+  background: #ff9e32;
+  color: #331605;
+}
+nav form button svg {
+  width: 19px;
+}
+/* 서버가 완료한 날짜 수를 표시한다. */
+#status progress {
+  display: block;
+  margin: 12px auto 0;
+  width: 90%;
+  accent-color: #ffb445;
+}
+/* 공통 규칙 다음에 화면 크기별 차이만 배치한다. */
+@media (max-aspect-ratio: 1/1) {
+  #home {
+    font-size: 15px;
+    gap: 6px;
+  }
+  nav {
+    gap: 6px;
+  }
+  nav button {
+    height: 36px;
+    font-size: 12px;
+  }
+  #sound {
+    width: 36px;
+  }
+  #help {
+    padding: 0 10px;
+  }
+  h1 {
+    font-size: 12vw;
+  }
+  form {
+    padding: 6px 6px 6px 14px;
+    gap: 10px;
+    border-radius: 14px;
+    width: min(480px, 89vw);
+  }
+  input {
+    font-size: 16px;
+  }
+  form button {
+    width: 46px;
+    height: 44px;
+  }
+  #tabs {
+    height: 38px;
+    top: 9dvh;
+  }
+  #stage {
+    height: 64dvh;
+    top: 54%;
+  }
+  #filter {
+    top: calc(9dvh + 44px);
+  }
+}
+@media (max-height: 620px) {
+  header {
+    padding: 10px 3vw;
+  }
+  form {
+    margin-top: 2vh;
+    padding-block: 4px;
+  }
+  form button {
+    height: 38px;
+  }
+  main {
+    top: 40%;
+  }
+  footer button {
+    height: 32px;
+    width: 32px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
+@media (max-height: 700px) {
+  :root {
+    --portrait-height: 36%;
+  }
+  #stage {
+    height: 67dvh;
+    top: 52%;
+  }
+  #tabs {
+    top: 2%;
+    height: 33px;
+  }
+  #filter {
+    top: calc(2% + 34px);
+  }
+  #timeline {
+    bottom: 10%;
+  }
+  footer {
+    bottom: 1%;
+  }
+  .compare span {
+    padding: 2px;
+  }
+  .play #home {
+    font-size: 0;
+  }
+  .play #home img {
+    width: 32px;
+  }
+  .play #help {
+    display: none;
+  }
+}
+@media (max-height: 480px) {
+  :root {
+    --portrait-height: 30%;
+  }
+  .compare {
+    display: none;
+  }
+  article h2 {
+    font-size: 14px;
+  }
+  article p,
+  .xp,
+  .power {
+    font-size: 11px;
+  }
+  footer button {
+    height: 26px;
+    width: 26px;
+  }
+}
+@media (max-width: 1100px) {
+  .play #help {
+    font-size: 0;
+    gap: 0;
+    padding: 0;
+    width: 38px;
+  }
+  .play #home {
+    font-size: 0;
+    gap: 0;
+  }
+  .play #home img {
+    width: 36px;
+  }
+  nav form {
+    width: min(45vw, 170px);
+    height: 36px;
+  }
+  nav form > svg {
+    display: none;
+  }
+}
+@media (max-width: 900px) and (orientation: landscape) {
+  nav form {
+    width: clamp(100px, calc(46vw - 184px), 160px);
+    gap: 2px;
+    padding-left: 5px;
+  }
+  .play #help {
+    display: none;
+  }
+}
+@media (max-width: 640px) and (orientation: landscape) {
+  .play nav form {
+    position: absolute;
+    right: 3vw;
+    top: 56px;
+    width: 130px;
+  }
+}
+@media (orientation: portrait) {
+  .play header {
+    padding-top: min(2.4dvh, 18px);
+  }
+  nav form input {
+    font-size: 16px;
+  }
+}

@@ -1,0 +1,116 @@
+// 넥슨 응답은 공개 디렉터리 밖에 압축 저장한다. 원본 이미지 주소도 다시 등록되므로
+// 서버가 재시작되어도 이전 프로세스에서 만든 임시 외형 경로에 의존하지 않는다.
+import { createHash } from 'node:crypto'
+import { gzip, gunzip } from 'node:zlib'
+import { promisify } from 'node:util'
+import { mkdir } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+const compress = promisify(gzip),
+  expand = promisify(gunzip)
+
+// 두 DB는 같은 테이블과 만료 규칙을 쓴다. 실행 중인 서비스의 다른 테이블은 건드리지 않는다.
+export async function openStore({ url = process.env.DATABASE_URL, file } = {}) {
+  let execute, close
+  if (url) {
+    const { Pool } = await import('pg')
+    const pool = new Pool({
+      connectionString: url,
+      max: 4,
+      connectionTimeoutMillis: 3000,
+      query_timeout: 5000,
+    })
+    pool.on('error', () =>
+      console.warn('PostgreSQL 연결을 다시 확인해 주세요.'),
+    )
+    execute = async (sql, args) => (await pool.query(sql, args)).rows[0]
+    close = () => pool.end()
+  } else {
+    const { DatabaseSync } = await import('node:sqlite')
+    if (!file) {
+      const dir = new URL('./.cache/', import.meta.url)
+      await mkdir(dir, { recursive: true })
+      file = fileURLToPath(new URL('moments.sqlite', dir))
+    }
+    const db = new DatabaseSync(file)
+    execute = (sql, args = []) =>
+      db.prepare(sql.replace(/\$\d+/g, '?')).get(...args)
+    close = () => db.close()
+  }
+  try {
+    await execute(
+      'CREATE TABLE IF NOT EXISTS moments_api_cache (id TEXT PRIMARY KEY, expires BIGINT NOT NULL, payload BYTEA NOT NULL)',
+    )
+    await execute(
+      'CREATE INDEX IF NOT EXISTS moments_cache_expiry ON moments_api_cache(expires)',
+    )
+    await execute('DELETE FROM moments_api_cache WHERE expires <= $1', [
+      Date.now(),
+    ])
+  } catch (e) {
+    await close()
+    throw e
+  }
+  let writes = 0
+  return {
+    async get(id) {
+      const row = await execute(
+        'SELECT payload FROM moments_api_cache WHERE id=$1 AND expires>$2',
+        [id, Date.now()],
+      )
+      return row ? JSON.parse((await expand(row.payload)).toString()) : null
+    },
+    async put(id, value, ttl) {
+      const bytes = await compress(JSON.stringify(value))
+      await execute(
+        'INSERT INTO moments_api_cache(id,expires,payload) VALUES($1,$2,$3) ON CONFLICT(id) DO UPDATE SET expires=excluded.expires,payload=excluded.payload',
+        [id, Date.now() + ttl, bytes],
+      )
+      // 64회 쓰기마다 만료분과 오래된 초과분을 정리한다. 검색 횟수에 비례해 무한히 커지지 않는다.
+      if (++writes % 64 === 0) {
+        await execute(
+          'DELETE FROM moments_api_cache WHERE expires<=$1 OR id IN (SELECT id FROM moments_api_cache ORDER BY expires DESC LIMIT 1000000 OFFSET 4096)',
+          [Date.now()],
+        )
+      }
+    },
+    close,
+  }
+}
+
+// 날짜·캐릭터·API별로 요청을 합쳐 주간/연간 검색의 겹치는 날짜까지 공유한다.
+// 닉네임 매핑은 15분, 어제까지 확정된 날짜별 기록은 24시간만 재사용한다.
+export function cachedApi(api, store) {
+  const pending = new Map()
+  let warned = false
+  function warn() {
+    if (!warned)
+      console.warn(
+        '캐시 읽기/쓰기를 건너뜁니다. DB 연결과 저장 공간을 확인하세요.',
+      )
+    warned = true
+  }
+  const key = (path, params) =>
+    createHash('sha256')
+      .update(JSON.stringify(['v1', path, params]))
+      .digest('hex')
+  function request(path, params) {
+    const id = key(path, params)
+    if (pending.has(id)) return pending.get(id)
+    const task = (async () => {
+      const hit = await store?.get(id).catch(warn)
+      if (hit) return hit
+      const data = await api(path, params)
+      if (data)
+        await store
+          ?.put(id, data, path === 'id' ? 900000 : 86400000)
+          .catch(warn)
+      return data
+    })().finally(() => pending.delete(id))
+    pending.set(id, task)
+    return task
+  }
+  // 호출 제한이 발생한 뒤에도 기존 날짜를 읽을 수 있게 네트워크 없는 경로를 제공한다.
+  request.cached = async (path, params) =>
+    store?.get(key(path, params)).catch(warn)
+  return request
+}
