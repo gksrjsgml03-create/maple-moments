@@ -266,6 +266,8 @@ try {
     }
   }
   const initial = await observe(100, 2, '미착용')
+  // 월드가 빠진 응답도 관리자 목록에 남아야 한다.
+  assert.equal((await store.report('테스트', 0)).total, 1)
   assert.ok(initial.auto.estimated && initial.auto.power > 100)
   assert.equal(initial.peak.power, 100)
   await observe(200, 1, '최고 반지')

@@ -2,7 +2,8 @@
   "name": "maple-moments",
   "private": true,
   "scripts": {
-    "test": "node check-server.mjs && node check.mjs",
+    "admin": "node --env-file-if-exists=.env admin.mjs",
+    "test": "node check-server.mjs && node check-admin.mjs && node check.mjs",
     "start": "node --env-file-if-exists=.env server.mjs",
     "test:server": "node check-server.mjs && node check-history.mjs",
     "test:live": "node --env-file=.env check-gear.mjs"

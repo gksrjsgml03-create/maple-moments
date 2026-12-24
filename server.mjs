@@ -31,8 +31,15 @@ if (process.env.CACHE_MODE !== 'memory') {
     console.warn('DB 캐시 연결 실패 · 메모리 캐시만 사용합니다.')
   }
 }
+// 캐시 적중은 제외하고 넥슨으로 나가는 실제 요청 시도만 집계한다.
+const client = createNexonClient(key, {
+  request: async (...args) => {
+    await store?.count('api')
+    return fetch(...args)
+  },
+})
 const search = cacheSearch(
-  createLookup(cachedApi(createNexonClient(key), store), registerAvatar, store),
+  createLookup(cachedApi(client, store), registerAvatar, store),
   // 진행 중인 동일 검색만 공유한다. 다음 검색은 오늘의 넥슨 원본을 다시 확인한다.
   { ttl: 0 },
 )
@@ -65,6 +72,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify(result))
     }
     if (pathname === '/api') {
+      await store?.count('search')
       res.setHeader('Content-Type', 'application/json; charset=utf-8')
       const name = q.get('name'),
         annual = q.get('period') === 'year'
@@ -101,6 +109,9 @@ const server = http.createServer(async (req, res) => {
     })
     res.end(body)
   } catch (e) {
+    // 오류 본문이나 검색어를 로그 테이블에 남기지 않는다.
+    if (req.url.split('?')[0] === '/api')
+      await store?.count(e instanceof ServiceError ? e.reason : 'internal')
     // 예외 메시지의 언어에 의존하지 않고 명시적으로 분류한 오류만 노출한다.
     const known = e instanceof ServiceError
     if (res.headersSent) {

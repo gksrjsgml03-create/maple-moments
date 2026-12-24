@@ -1,6 +1,7 @@
 // 넥슨 응답은 공개 디렉터리 밖에 압축 저장한다. 원본 이미지 주소도 다시 등록되므로
 // 서버가 재시작되어도 이전 프로세스에서 만든 임시 외형 경로에 의존하지 않는다.
 import { createHash } from 'node:crypto'
+import { operations, identity, lifetime } from './operations.mjs'
 import { gzip, gunzip } from 'node:zlib'
 import { promisify } from 'node:util'
 import { mkdir } from 'node:fs/promises'
@@ -10,7 +11,7 @@ const compress = promisify(gzip),
 
 // 두 DB는 같은 테이블과 만료 규칙을 쓴다. 실행 중인 서비스의 다른 테이블은 건드리지 않는다.
 export async function openStore({ url = process.env.DATABASE_URL, file } = {}) {
-  let execute, close
+  let execute, query, close, ops
   if (url) {
     const { Pool } = await import('pg')
     const pool = new Pool({
@@ -23,6 +24,7 @@ export async function openStore({ url = process.env.DATABASE_URL, file } = {}) {
       console.warn('PostgreSQL 연결을 다시 확인해 주세요.'),
     )
     execute = async (sql, args) => (await pool.query(sql, args)).rows[0]
+    query = async (sql, args) => (await pool.query(sql, args)).rows
     close = () => pool.end()
   } else {
     const { DatabaseSync } = await import('node:sqlite')
@@ -32,6 +34,9 @@ export async function openStore({ url = process.env.DATABASE_URL, file } = {}) {
       file = fileURLToPath(new URL('moments.sqlite', dir))
     }
     const db = new DatabaseSync(file)
+    db.exec('PRAGMA busy_timeout=3000')
+    query = (sql, args = []) =>
+      db.prepare(sql.replace(/\$\d+/g, '?')).all(...args)
     execute = (sql, args = []) =>
       db.prepare(sql.replace(/\$\d+/g, '?')).get(...args)
     close = () => db.close()
@@ -52,29 +57,31 @@ export async function openStore({ url = process.env.DATABASE_URL, file } = {}) {
       character_key TEXT NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL,
       power BIGINT NOT NULL, gear BYTEA NOT NULL,
       PRIMARY KEY(character_key,day,kind))`)
+    ops = await operations(execute, query, !!url)
   } catch (e) {
     await close()
     throw e
   }
   let writes = 0
   return {
+    ...ops,
     // 종류별 최고 전투력과 그 시점의 장비를 한 번에 교체한다. 동시에 낮은 값이
     // 뒤늦게 도착해도 DB에서 직접 비교하므로 기존 최고값을 덮어쓰지 않는다.
     async dailyPower(ocid, day, kind, sample) {
-      const key = [createHash('sha256').update(ocid).digest('hex'), day, kind]
+      const key = [identity(ocid), day, kind]
       if (sample && Number.isSafeInteger(sample.power) && sample.power >= 0) {
         const bytes = await compress(JSON.stringify(sample))
         await execute(
-          `INSERT INTO moments_daily_power(character_key,day,kind,power,gear)
-          VALUES($1,$2,$3,$4,$5) ON CONFLICT(character_key,day,kind)
-          DO UPDATE SET power=excluded.power,gear=excluded.gear
-          WHERE excluded.power>moments_daily_power.power`,
-          [...key, sample.power, bytes],
+          `INSERT INTO moments_daily_power(character_key,day,kind,power,gear,expires)
+          VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(character_key,day,kind)
+          DO UPDATE SET power=excluded.power,gear=excluded.gear,expires=excluded.expires
+          WHERE excluded.power>moments_daily_power.power OR moments_daily_power.expires<=$7`,
+          [...key, sample.power, bytes, Date.now() + lifetime, Date.now()],
         )
       }
       const row = await execute(
-        'SELECT gear FROM moments_daily_power WHERE character_key=$1 AND day=$2 AND kind=$3',
-        key,
+        'SELECT gear FROM moments_daily_power WHERE character_key=$1 AND day=$2 AND kind=$3 AND expires>$4',
+        [...key, Date.now()],
       )
       return row ? JSON.parse((await expand(row.gear)).toString()) : null
     },

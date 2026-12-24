@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>메이플 모먼트 · 운영 현황</title>
+    <link rel="stylesheet" href="/admin.css" />
+    <script defer src="/admin.js"></script>
+  </head>
+  <body>
+    <!-- 인증 전에는 고정 문구만 보인다. 운영 데이터는 인증 후에만 별도로 읽는다. -->
+    <header>
+      <strong><i>✦</i> Maple Moments</strong><span>로컬 관리자</span
+      ><button hidden id="logout">잠그기</button>
+    </header>
+    <main>
+      <form id="login" class="panel">
+        <small>PRIVATE ACCESS</small>
+        <h1>관리자 로그인</h1>
+        <p>관리자 터미널에 표시된 이번 실행의 접속 키를 입력하세요.</p>
+        <input
+          id="password"
+          type="password"
+          aria-label="접속 키"
+          placeholder="접속 키"
+          autocomplete="off"
+          required
+        /><button class="primary">현황 보기</button>
+      </form>
+      <p id="message" role="alert"></p>
+      <section hidden id="dashboard">
+        <div class="top">
+          <div>
+            <small id="date"></small>
+            <h1>운영 현황</h1>
+          </div>
+          <button id="refresh">↻ 새로고침</button>
+        </div>
+        <div id="stats"></div>
+        <div class="grid">
+          <section class="panel">
+            <div class="top">
+              <h2>검색한 캐릭터</h2>
+              <form id="search">
+                <input
+                  aria-label="닉네임"
+                  id="filter"
+                  placeholder="닉네임 검색"
+                  maxlength="12"
+                /><button>검색</button>
+              </form>
+            </div>
+            <p>닉네임을 선택하면 저장된 날짜별 최고값을 볼 수 있어요.</p>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>닉네임</th>
+                    <th>최근 조회 · 한국 시간</th>
+                    <th>조회 완료</th>
+                    <th>실제 착용</th>
+                    <th>보스 추정</th>
+                  </tr>
+                </thead>
+                <tbody id="people"></tbody>
+              </table>
+            </div>
+            <div class="pager">
+              <button id="prev">이전</button><span id="page"></span
+              ><button id="next">다음</button>
+            </div>
+            <p>
+              추정값은 미착용 후보가 있을 때만 표시해요. 착용 장비가 다르면 두
+              값의 차이는 계산 오차가 아닙니다.
+            </p>
+          </section>
+          <section class="panel">
+            <small>DAILY RECORDS</small>
+            <h2 id="title">전투력 기록</h2>
+            <p id="sub"></p>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>기록일</th>
+                    <th>전체 최고</th>
+                    <th>보스 최고</th>
+                  </tr>
+                </thead>
+                <tbody id="history"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+        <section class="panel">
+          <h2>최근 7일 요청과 오류</h2>
+          <p>
+            이 서버에서 집계를 시작한 이후의 요청만 표시합니다. 중복 검색은 요청
+            수에 각각 포함하고 캐릭터 조회 완료는 한 번만 셉니다.
+          </p>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>날짜</th>
+                  <th>검색 요청</th>
+                  <th>넥슨 호출</th>
+                  <th>오류 내역</th>
+                </tr>
+              </thead>
+              <tbody id="counts"></tbody>
+            </table>
+          </div>
+        </section>
+        <footer>
+          넥슨 호출은 재시도를 포함합니다. 다른 프로그램의 사용량은 제외되므로
+          정확한 잔여량은 넥슨 개발자 센터에서 확인하세요. · Data based on NEXON
+          Open API
+        </footer>
+      </section>
+    </main>
+  </body>
+</html>

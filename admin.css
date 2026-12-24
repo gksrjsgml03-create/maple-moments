@@ -1,0 +1,219 @@
+/* 화면 폭과 여백은 main, 패널 비율은 .grid에서 변경한다. 좁은 화면에서는 표 안에서만 스크롤한다. */
+:root {
+  color-scheme: dark;
+  --line: #303546;
+  --accent: #ffb05a;
+  --muted: #a7b0c5;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background:
+    radial-gradient(60% 460px at 15% 0, #232540, transparent), #0e111a;
+  color: #f5f6ff;
+  font:
+    14px/1.6 'Malgun Gothic',
+    sans-serif;
+}
+header,
+.top,
+.pager,
+form#search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+header {
+  background: #101420df;
+  border-bottom: 1px solid var(--line);
+  padding: 16px 5vw;
+}
+strong {
+  font: bold 20px monospace;
+  letter-spacing: -1px;
+}
+i,
+small {
+  color: var(--accent);
+  font-style: normal;
+}
+header span {
+  color: #aab8d5;
+  font-size: 12px;
+}
+#logout {
+  margin-left: auto;
+}
+main {
+  width: min(94%, 1480px);
+  margin: 32px auto;
+}
+.top {
+  justify-content: space-between;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 29px;
+  letter-spacing: -1px;
+}
+h2 {
+  font-size: 18px;
+}
+small {
+  letter-spacing: 1.5px;
+  font-weight: bold;
+}
+p,
+footer,
+.pager {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 10px 0;
+}
+.panel,
+.stat {
+  background: #181d2be8;
+  border: 1px solid var(--line);
+  padding: 22px;
+  border-radius: 16px;
+  min-width: 0;
+}
+#login {
+  max-width: 420px;
+  margin: 14vh auto 0;
+  padding: 32px;
+}
+#login input,
+#login button {
+  width: 100%;
+  margin-top: 14px;
+  padding: 14px;
+}
+button,
+input {
+  font: inherit;
+  border-radius: 9px;
+  padding: 8px 13px;
+  background: #242b40;
+  border: 1px solid #3c465e;
+  color: inherit;
+  max-width: 100%;
+}
+input {
+  background: #101420;
+  width: 155px;
+}
+button {
+  cursor: pointer;
+}
+button:hover {
+  border-color: var(--accent);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.primary {
+  font-weight: bold;
+  background: var(--accent);
+  color: #271b10;
+}
+#message {
+  color: #ffa799;
+  text-align: center;
+}
+.grid,
+#stats {
+  display: grid;
+  gap: 16px;
+  margin: 20px 0;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+}
+#stats {
+  grid-template-columns: repeat(4, 1fr);
+}
+.stat b {
+  display: block;
+  font-size: 26px;
+  color: #ffcb91;
+}
+.stat p {
+  margin: 2px 0;
+}
+.scroll {
+  overflow: auto;
+  max-height: 450px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  padding: 11px 9px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+th:first-child,
+td:first-child {
+  text-align: left;
+}
+th {
+  position: sticky;
+  top: 0;
+  color: var(--muted);
+  background: #181d2b;
+  font-size: 12px;
+}
+td button {
+  border: 0;
+  padding: 0;
+  background: none;
+  font-weight: bold;
+  color: #acd5ff;
+}
+tr.selected {
+  background: #2c3245;
+}
+tr.selected button,
+#history td:last-child {
+  color: #85e6c6;
+}
+.pager {
+  justify-content: center;
+}
+@media (max-width: 1050px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+  #stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 580px) {
+  .panel,
+  .stat {
+    padding: 12px;
+  }
+  .stat b {
+    font-size: 20px;
+  }
+  #stats {
+    gap: 8px;
+  }
+  header {
+    padding: 12px;
+  }
+  strong {
+    font-size: 16px;
+  }
+}

@@ -118,6 +118,7 @@ async function dailyRecords(store, ocid, row, catalogue, pack) {
         found = (await store.dailyPower(ocid, row.date, kind, value)) ?? value
       } catch {
         console.warn('일일 최고 기록 DB 오류 · 이번 조회값을 사용합니다.')
+        await store.count?.('db')
       }
     }
     if (!found) return null
@@ -288,6 +289,28 @@ export function createLookup(api, registerAvatar, store) {
       )
     if (!records.length)
       throw new ServiceError('missing', '이 기간에 조회 가능한 기록이 없어요.')
+    // 관리자에게만 최근 검색 시점의 실제 착용값과 미착용 후보 추정값을 남긴다.
+    // 관측한 보스 최고값은 별도 기록이다. 관리 집계 장애가 일반 검색을 막지 않게 한다.
+    if (store?.remember) {
+      const latest = records.at(-1)
+      const comparison = presets.select(
+        { catalogue, records: [{ ...latest, bossPeak: null }] },
+        'auto',
+      ).rows[0]
+      try {
+        await store.remember(
+          id.ocid,
+          profile.character_name || name,
+          profile.world_name,
+          profile.character_class,
+          latest,
+          comparison.estimated ? comparison : null,
+        )
+      } catch {
+        console.warn('관리자 검색 기록 저장 실패')
+        await store.count('db')
+      }
+    }
     return {
       catalogue,
       partial,
