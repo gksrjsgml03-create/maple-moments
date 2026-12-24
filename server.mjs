@@ -3,6 +3,7 @@ import { createNexonClient } from './nexon.mjs'
 import { createLookup, recordDates } from './history.mjs'
 import { cacheSearch } from './search-cache.mjs'
 import { createLimiter } from './search-policy.mjs'
+import { phoneAddress, createPhoneGate } from './phone.mjs'
 import { registerAvatar, portrait } from './portrait.mjs'
 import http from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -46,6 +47,7 @@ const search = cacheSearch(
   { ttl: 0 },
 )
 const files = {
+  '/mobile.css': 'mobile.css',
   '/search.js': 'search.js',
   '/cards.js': 'cards.js',
   '/scene.js': 'scene.js',
@@ -63,6 +65,8 @@ const files = {
 }
 const server = http.createServer(async (req, res) => {
   try {
+    if (phone && !phone.allow(req, res, host + ':' + server.address().port))
+      return
     const { pathname, searchParams: q } = new URL(req.url, 'http://localhost')
     // 원본 파일이나 .env에 접근하는 경로는 열지 않는다.
     if (pathname.startsWith('/portrait/')) {
@@ -154,8 +158,9 @@ const server = http.createServer(async (req, res) => {
   }
 })
 
-// 로컬에서만 열고, 이미 실행 중인 서버와 충돌하면 다음 포트를 시도한다.
-const host = '127.0.0.1'
+// 평소에는 로컬 전용이다. 명시적으로 휴대폰 모드를 켠 경우에만 사설 주소 하나에서 연다.
+const phone = process.argv.includes('--phone') ? createPhoneGate() : null
+const host = phone ? phoneAddress() : '127.0.0.1'
 let port = Number(process.env.PORT || 3210)
 const limit = Math.min(port + 20, 65535)
 server.on('error', (error) => {
@@ -168,6 +173,10 @@ server.on('error', (error) => {
   process.exitCode = 1
 })
 server.on('listening', () => {
+  if (phone)
+    console.log(
+      '같은 와이파이에서 아래 주소를 여세요. 휴대폰 접속 번호  ' + phone.pin,
+    )
   console.log(
     `메이플 모먼트 실행 주소  http://${host}:${server.address().port}/`,
   )

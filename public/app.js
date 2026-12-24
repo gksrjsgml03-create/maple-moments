@@ -264,7 +264,13 @@ function go(n, immediate = false) {
   $('#hint').textContent =
     dest === last
       ? '처음부터 다시 보기'
-      : dest + 1 + ' / ' + last + '　스크롤로 다음 기록'
+      : dest +
+        1 +
+        ' / ' +
+        last +
+        (matchMedia('(pointer: coarse)').matches
+          ? '　위로 밀어 다음 기록'
+          : '　스크롤로 다음 기록')
   $('#next').textContent = dest === last ? '↻' : '↓'
   if (current.partial)
     $('#hint').textContent =
@@ -279,8 +285,7 @@ $('#today').onclick = () => go(last - 1, true)
 $('#prev').onclick = () => go(dest - 1)
 // 터치패드의 짧은 연속 신호를 한 장 이동으로 묶는다.
 let wheel = 0,
-  lock = 0,
-  y = 0
+  lock = 0
 addEventListener(
   'wheel',
   (e) => {
@@ -301,13 +306,79 @@ addEventListener(
   },
   { passive: true },
 )
-addEventListener('touchstart', (e) => (y = e.touches[0].clientY), {
-  passive: true,
-})
-addEventListener('touchend', (e) => {
-  const dy = y - e.changedTouches[0].clientY
-  if (Math.abs(dy) > 40) go(dest + Math.sign(dy))
-})
+// 카드 영역에서 시작한 한 손가락 세로 동작만 추적한다. 입력창·장비창의
+// 스크롤과 두 손가락 확대는 카드 전환과 분리한다.
+let swipe = null
+function cancelSwipe() {
+  swipe = null
+  scene.release()
+}
+stage.addEventListener(
+  'touchstart',
+  (e) => {
+    if (e.touches.length !== 1 || loading || modalOpen()) return cancelSwipe()
+    const { clientX: x, clientY: y } = e.touches[0]
+    swipe = { x, y, at: e.timeStamp, origin: dest, vertical: false }
+  },
+  { passive: true },
+)
+stage.addEventListener(
+  'touchmove',
+  (e) => {
+    if (!swipe) return
+    if (
+      e.touches.length !== 1 ||
+      modalOpen() ||
+      loading ||
+      dest !== swipe.origin
+    )
+      return cancelSwipe()
+    const dy = swipe.y - e.touches[0].clientY,
+      dx = swipe.x - e.touches[0].clientX
+    if (!swipe.vertical) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 9) return
+      if (Math.abs(dx) > Math.abs(dy)) return cancelSwipe()
+      swipe.vertical = true
+    }
+    // 화면 높이의 36%를 밀면 한 장이 이동한다. 첫 장과 마지막 장에서 더 넘어가지 않는다.
+    const step = Math.max(
+      -1,
+      Math.min(1, dy / Math.max(160, innerHeight * 0.36)),
+    )
+    scene.drag(Math.max(0, Math.min(last, dest + step)))
+  },
+  { passive: true },
+)
+stage.addEventListener(
+  'touchend',
+  (e) => {
+    const start = swipe
+    cancelSwipe()
+    if (
+      !start ||
+      e.touches.length ||
+      start.origin !== dest ||
+      loading ||
+      modalOpen()
+    )
+      return
+    const dy = start.y - e.changedTouches[0].clientY
+    const dx = start.x - e.changedTouches[0].clientX
+    if (Math.abs(dx) > Math.abs(dy)) return
+    // 짧은 튕김과 천천히 끌기를 구분하고, 작은 흔들림은 원래 카드로 되돌린다.
+    const distance = Math.abs(dy)
+    if (
+      distance >= Math.min(68, innerHeight * 0.08) ||
+      (distance >= 24 && distance / Math.max(1, e.timeStamp - start.at) > 0.45)
+    ) {
+      if (e.cancelable) e.preventDefault()
+      go(dest + Math.sign(dy))
+    }
+  },
+  { passive: false },
+)
+stage.addEventListener('touchcancel', cancelSwipe)
+addEventListener('resize', cancelSwipe)
 addEventListener('keydown', (e) => {
   if (e.target === searchInput || e.isComposing) return
   if (!active || modalOpen() || e.target === preset) return

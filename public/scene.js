@@ -3,6 +3,7 @@
 function createScene(stage, canvas) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   let position = 0,
+    dragging = false,
     dest = 0,
     arrived = -Infinity
   const ctx = canvas.getContext('2d')
@@ -101,7 +102,9 @@ function createScene(stage, canvas) {
       const step = gap * (1 - Math.exp(-dt / 148))
       // 진행 막대로 여러 장을 건너뛰는 경우에만 먼 구간을 빠르게 통과한다.
       const limit = (Math.max(1, Math.abs(gap) ** 2) * dt) / 440
-      position += reduced ? gap : Math.min(limit, Math.max(-limit, step))
+      // 드래그 중에는 자동 정렬을 멈춰 손끝에서 카드가 떨리지 않게 한다.
+      if (!dragging)
+        position += reduced ? gap : Math.min(limit, Math.max(-limit, step))
       if (Math.abs(dest - position) < 0.001) position = dest
       ;[...stage.children].forEach((card, i) =>
         placeCard(card, i, t, position, last),
@@ -197,7 +200,17 @@ function createScene(stage, canvas) {
   requestAnimationFrame(frame)
   return {
     placeCard,
+    // 카드를 한 장 단위로 미리 움직이고 손을 놓을 때만 선택 날짜를 확정한다.
+    drag(target) {
+      if (reduced) return
+      dragging = true
+      position = target
+    },
+    release() {
+      dragging = false
+    },
     move(target, immediate = false) {
+      dragging = false
       if (immediate) {
         position = target
         arrived = -Infinity

@@ -2,6 +2,7 @@
   "name": "maple-moments",
   "private": true,
   "scripts": {
+    "phone": "node --env-file-if-exists=.env server.mjs --phone",
     "admin": "node --env-file-if-exists=.env admin.mjs",
     "test": "node check-server.mjs && node check-admin.mjs && node check.mjs",
     "start": "node --env-file-if-exists=.env server.mjs",

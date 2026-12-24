@@ -279,9 +279,40 @@ try {
       return box.left >= 0 && box.right <= innerWidth
     }),
   )
+  // 목록에 변화 없는 반지들도 추가한다. 필터 적용으로 창이 작아져도 닫히면 안 된다.
+  await p.evaluate(() => {
+    for (const slot of [
+      '반지1',
+      '반지2',
+      '반지3',
+      '반지4',
+      '모자',
+      '망토',
+      '장갑',
+      '신발',
+    ]) {
+      const idx =
+        current.catalogue.push({ item_name: slot, item_equipment_slot: slot }) -
+        1
+      for (const row of current.records)
+        for (const set of row.sets) set.push(idx)
+    }
+    render(current, last)
+  })
   await p.click('#openGear')
   assert.equal(await p.locator('#inventory .gearPanel').count(), 2)
+  assert.equal(await p.locator('.pairRow:visible').count(), 9)
   await shot('mobile-compare')
+  await p.click('.pairHeader button')
+  assert.equal(await p.locator('.pairRow:visible').count(), 1)
+  await p.click('.pairRow[data-slot="무기"]')
+  assert.match(await p.innerText('.mobileSummary'), /828[\s\S]*843/)
+  await p.click('.dateSwitch button:first-child')
+  assert.match(await p.innerText('#stats'), /공격력 [+]828/)
+  await shot('mobile-options')
+  await p.click('.dateSwitch button:last-child')
+  assert.match(await p.innerText('#stats'), /공격력 [+]843/)
+  await p.click('#details .dismiss')
   await p.click('#inventory .dismiss')
   await shot('mobile')
   // 작은 화면에서는 목록과 상세가 겹쳐 열리고, 닫을 때 목록으로 돌아온다.
@@ -292,6 +323,54 @@ try {
   assert.ok(await p.isVisible('#inventory'))
   await p.click('#inventory .dismiss')
   await shot('phone')
+  // 실제 브라우저 터치 이벤트로 위·아래 이동과 장비 상세 스크롤 격리를 확인한다.
+  const touch = await p.context().newCDPSession(p)
+  await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true })
+  async function swipePhone(from, to) {
+    for (let i = 0; i <= 6; i++)
+      await touch.send('Input.dispatchTouchEvent', {
+        type: i ? 'touchMove' : 'touchStart',
+        touchPoints: [{ x: 195, y: from + ((to - from) * i) / 6 }],
+      })
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    })
+  }
+  await swipePhone(520, 340)
+  await p.waitForFunction(() => dest === last)
+  await swipePhone(340, 520)
+  await p.waitForFunction(() => dest === last - 1)
+  await p.click('#openGear')
+  await p.click('#inventory [data-slot="무기"]')
+  await swipePhone(540, 300)
+  assert.ok(
+    await p.evaluate(
+      () => dest === last - 1 && document.querySelector('#details').open,
+    ),
+  )
+  await p.click('#details .dismiss')
+  await p.click('#inventory .dismiss')
+  for (const [width, height] of [
+    [320, 568],
+    [375, 667],
+    [430, 932],
+    [390, 844],
+  ]) {
+    await p.setViewportSize({ width, height })
+    assert.ok(
+      await p.evaluate(() => {
+        const rect = (s) => document.querySelector(s).getBoundingClientRect()
+        return (
+          rect('header').bottom <= rect('#tabs').top + 3 &&
+          rect('#filter').left >= 0 &&
+          rect('#filter').right <= innerWidth &&
+          rect('#filter').bottom <= rect('#stage').top + 3
+        )
+      }),
+      '모바일 조작부 간격 ' + width,
+    )
+  }
   console.log('PASS  입체 카드, 장비 옵션 및 모바일 목록')
   // 신규 캐릭터 결산에서 같은 장비를 두 번 비교하거나 가짜 변화량을 그리지 않는다.
   await p.evaluate(() => {

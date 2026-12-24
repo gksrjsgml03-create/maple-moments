@@ -1,0 +1,413 @@
+/* 작은 화면용 규칙을 마지막에 읽는다. 카드 높이는 상단 검색·하단 이동 공간을 빼고 계산한다. */
+.mobilePairs,
+.dateSwitch,
+.mobileSummary {
+  display: none;
+}
+@media (pointer: coarse), (max-width: 1030px) {
+  #stage {
+    pointer-events: auto;
+    touch-action: pan-x pinch-zoom;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  button:hover,
+  .slot:hover {
+    transform: none;
+  }
+  #inventory,
+  #details {
+    overscroll-behavior: contain;
+    touch-action: pan-y pinch-zoom;
+  }
+  #inventory .dismiss,
+  #details .dismiss {
+    width: 40px;
+    height: 40px;
+    right: 5px;
+    top: 5px;
+    z-index: 5;
+  }
+}
+/* 가로로 짧은 기기에서는 검색창과 필터가 겹치지 않게 위쪽 한 줄과 아래쪽 한 줄로 분리한다. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .play header {
+    padding: 4px 2vw;
+  }
+  .play nav form {
+    position: static;
+    height: 32px;
+    width: clamp(100px, 22vw, 158px);
+  }
+  .play nav {
+    gap: 4px;
+  }
+  .play #sound {
+    width: 32px;
+    height: 32px;
+  }
+  #tabs {
+    top: 4px;
+  }
+  #tabs button {
+    padding: 0 9px;
+    font-size: 12px;
+  }
+  #filter {
+    top: 42px;
+  }
+  #filter label {
+    font-size: 0;
+  }
+  #filter select {
+    font-size: 12px;
+  }
+  #stage {
+    height: calc(100dvh - 126px);
+    top: calc(50dvh + 12px);
+  }
+  #timeline {
+    bottom: 33px;
+  }
+  footer {
+    bottom: 3px;
+  }
+  footer button {
+    width: 34px;
+    height: 34px;
+  }
+  #inventory:not(.paired) {
+    width: min(90vw, 340px);
+  }
+}
+@media (max-width: 640px) and (orientation: portrait) {
+  .play header {
+    padding: 9px 3vw;
+  }
+  .play nav {
+    gap: 6px;
+  }
+  .play nav form {
+    width: min(51vw, 230px);
+  }
+  #tabs {
+    top: 57px;
+    height: 39px;
+    padding: 3px;
+  }
+  #tabs button {
+    padding: 0 15px;
+  }
+  #filter {
+    top: 101px;
+    gap: 4px;
+  }
+  #filter button,
+  #filter select {
+    height: 36px;
+    font-size: 12px;
+    padding: 0 6px;
+    margin: 0;
+  }
+  #filter label {
+    font-size: 0;
+  }
+  #filter select {
+    max-width: calc(100vw - 226px);
+  }
+  #refresh {
+    width: 80px;
+  }
+  #filter #openGear {
+    background: #ffb14e;
+    color: #291c14;
+    font-weight: bold;
+  }
+  /* 145px / 92px는 각각 위 메뉴와 아래 이동 버튼에 남기는 높이다. */
+  #stage {
+    height: calc(100dvh - 237px);
+    top: calc(50dvh + 26.5px);
+  }
+  #stage article {
+    width: min(84vw, 400px);
+    inset: 2% 0;
+  }
+  #stage article strong {
+    max-width: 96%;
+    line-height: 1.45;
+    word-break: keep-all;
+  }
+  #stage .powerDelta {
+    display: block;
+    border: 0;
+  }
+  #timeline {
+    bottom: 62px;
+    width: 85vw;
+    gap: 3px;
+  }
+  #timeline button {
+    height: 29px;
+  }
+  footer {
+    bottom: 10px;
+    gap: 14px;
+    font-size: 13px;
+  }
+  footer button {
+    width: 44px;
+    height: 44px;
+  }
+  .compare {
+    font-size: 11px;
+    gap: 3px;
+  }
+  .compare span {
+    padding: 4px 1px;
+    word-break: keep-all;
+  }
+  #status {
+    max-width: 94vw;
+  }
+}
+@media (max-width: 360px) and (orientation: portrait) {
+  #filter {
+    gap: 2px;
+  }
+  #filter button,
+  #filter select {
+    padding: 0 3px;
+    font-size: 11px;
+  }
+  #filter select {
+    max-width: calc(100vw - 195px);
+  }
+  #refresh {
+    width: 68px;
+  }
+}
+@media (max-width: 640px) and (max-height: 680px) and (orientation: portrait) {
+  :root {
+    --portrait-height: 31%;
+  }
+  #stage {
+    height: calc(100dvh - 211px);
+    top: calc(50dvh + 34px);
+  }
+  #timeline {
+    bottom: 46px;
+  }
+  footer {
+    bottom: 3px;
+  }
+  .compare {
+    font-size: 10px;
+  }
+}
+@media (max-width: 640px) and (max-height: 605px) {
+  .compare {
+    display: none;
+  }
+}
+/* 한 줄을 눌러 두 날짜를 함께 확인한다. 위쪽 날짜 제목과 닫기는 스크롤 중에도 남는다. */
+@media (max-width: 640px) {
+  #inventory .dismiss {
+    position: sticky;
+    float: right;
+    top: 5px;
+    margin: 5px 5px -45px 0;
+  }
+  #inventory,
+  #inventory.paired,
+  #details,
+  #details.paired {
+    width: min(96vw, 460px);
+    max-height: 92dvh;
+    padding: 0;
+    overflow: auto;
+  }
+  #inventory.paired .gearGroup,
+  #details.paired .columnDate {
+    display: none;
+  }
+  #inventory .gearPanel {
+    padding: 18px 12px;
+  }
+  #inventory .gearPanel h3 {
+    margin-bottom: 12px;
+  }
+  #inventory .gearPanel small {
+    font-size: 13px;
+  }
+  #inventory .mobilePairs {
+    display: block;
+    background: linear-gradient(155deg, #20274e, #0e1331);
+    padding: 0 12px 12px;
+  }
+  .pairHeader,
+  .pairDates,
+  .pairRow,
+  .dateSwitch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .pairHeader,
+  .pairDates,
+  .dateSwitch {
+    position: sticky;
+    top: 0;
+    background: #1b2144;
+    z-index: 2;
+    padding: 0 10px;
+    margin: 0 -12px;
+  }
+  .pairHeader {
+    height: 52px;
+    padding-right: 52px;
+    font-size: 17px;
+  }
+  .pairHeader button {
+    border: 1px solid #807759;
+    border-radius: 9px;
+    color: #ffdc85;
+    padding: 0 10px;
+    height: 36px;
+    font-size: 13px;
+  }
+  .pairHeader [aria-pressed='true'] {
+    background: #ffcd72;
+    color: #272138;
+  }
+  .pairHeader :disabled {
+    opacity: 0.55;
+  }
+  .pairDates {
+    top: 52px;
+    justify-content: space-around;
+    height: 32px;
+    font-size: 13px;
+    color: #93eaff;
+  }
+  .pairDates span:last-child {
+    color: #ffda91;
+  }
+  .pairRow {
+    width: 100%;
+    min-height: 100px;
+    border: 1px solid #494e73;
+    border-radius: 12px;
+    background: #101737;
+    margin-top: 8px;
+    padding: 9px 4px;
+    gap: 2px;
+  }
+  .pairRow.different {
+    border-color: #bd9454;
+    background: linear-gradient(108deg, #28284a, #34273f);
+  }
+  .onlyChanges .pairRow:not(.different) {
+    display: none;
+  }
+  .pairRow b {
+    font-size: 12px;
+    width: 21%;
+    order: 1;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    color: #cbcfea;
+  }
+  .pairRow.different b {
+    color: #ffda84;
+  }
+  .pairItem {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    width: 39%;
+    font-size: 12px;
+    line-height: 1.4;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .pairItem:nth-child(2) {
+    order: 2;
+  }
+  #inventory .pairItem .itemIcon {
+    height: 48px;
+    width: 48px;
+    background: #e1e7fc;
+    border: 2px solid var(--grade);
+    border-radius: 9px;
+    font-size: 10px;
+  }
+  .mobileSummary {
+    display: block;
+    padding: 10px 12px;
+    background: #161c34;
+  }
+  .mobileSummary > div {
+    display: grid;
+    grid-template-columns: 22% 39% 39%;
+    align-items: center;
+    border-bottom: 1px solid #38405e;
+    padding: 8px 0;
+    font-size: 13px;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .mobileSummary > div:first-child {
+    min-height: 42px;
+    padding-right: 31px;
+  }
+  .mobileSummary small {
+    color: #c3cce7;
+    font-size: 12px;
+  }
+  .mobileSummary span {
+    padding: 0 3px;
+    color: #a5edff;
+  }
+  .mobileSummary span:last-child {
+    color: #ffda95;
+  }
+  #details .dateSwitch {
+    margin: 0;
+    gap: 4px;
+    padding: 6px 48px 6px 6px;
+    min-height: 52px;
+  }
+  .dateSwitch button {
+    flex: 1;
+    height: 40px;
+    font-size: 12px;
+    border-radius: 8px;
+    color: #dee3ff;
+  }
+  .dateSwitch [aria-pressed='true'] {
+    background: #ffb555;
+    color: #201833;
+    font-weight: bold;
+  }
+  #details.paired .dismiss,
+  #details .dismiss {
+    position: sticky;
+    float: right;
+    top: 5px;
+    margin: 5px 5px -45px 0;
+  }
+  #details.paired #stats {
+    display: block;
+    padding: 14px;
+  }
+  #details.paired .gearColumn {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  #details[data-side='0'] .gearColumn:last-child,
+  #details[data-side='1'] .gearColumn:first-child {
+    display: none;
+  }
+}

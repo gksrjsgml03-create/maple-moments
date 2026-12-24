@@ -87,10 +87,16 @@ const gearUI = (() => {
   }
   place()
   compact.addEventListener('change', place)
-  toggle.onclick = () => inventory.showModal()
+  toggle.onclick = () => {
+    inventory.showModal()
+    inventory.scrollTop = 0
+  }
   for (const modal of [details, inventory]) {
     modal.querySelector('.dismiss').onclick = () => modal.close()
     modal.onclick = (e) => {
+      // 변경 부위만 남기면 대화상자 높이가 줄어든다. 원래 누른 버튼의 좌표가
+      // 새 경계 밖에 있더라도 배경을 누른 것으로 처리하지 않는다.
+      if (e.target !== modal) return
       const rect = modal.getBoundingClientRect()
       if (
         e.clientX < rect.left ||
@@ -233,9 +239,65 @@ const gearUI = (() => {
       root.append(el('div', '특수 반지 레벨 ' + item.special_ring_level))
     if (item.item_description) root.append(el('p', item.item_description))
   }
-  // 결산에서도 같은 장비 상세 UI를 사용한다. 증감 계산표 대신 날짜별 원본 두 장을 보여준다.
+  // 작은 화면에서는 달라진 주요 옵션만 두 열로 먼저 보여 준다.
+  // 수치 재계산 없이 넥슨 합계와 잠재 원문을 사용하고, 상세 탭에는 모든 강화 내역을 남긴다.
+  function mobileSummary(slot, sets) {
+    const block = el('div', null, 'mobileSummary')
+    const pair = sets.map((s) => s.map.get(slot))
+    const row = (label, values) => {
+      const line = el('div')
+      line.append(
+        el('small', label),
+        ...values.map((v) => el('span', v ?? '—')),
+      )
+      block.append(line)
+    }
+    row(
+      slot,
+      sets.map((s) => s.date),
+    )
+    row(
+      '아이템',
+      pair.map(
+        (item, i) =>
+          item?.item_name ||
+          (sets[i].unavailable(slot) ? '기록 없음' : '미착용'),
+      ),
+    )
+    if (pair.every(Boolean)) {
+      const diff = (label, read) => {
+        const values = pair.map(read)
+        if (values[0] !== values[1]) row(label, values)
+      }
+      diff('스타포스', (i) => Number(i.starforce || 0) + '성')
+      diff('강화', (i) => '+' + Number(i.scroll_upgrade || 0))
+      for (const [key, label] of Object.entries(fields))
+        diff(
+          label,
+          (i) =>
+            String(i.item_total_option?.[key] ?? 0) +
+            (percent.has(key) ? '%' : ''),
+        )
+      for (const [key, title] of [
+        ['potential', '잠재'],
+        ['additional_potential', '에디셔널'],
+        ['soul_potential', '소울 잠재'],
+      ]) {
+        diff(title, (i) => i[key + '_option_grade'])
+        for (let n = 1; n <= 3; n++)
+          diff(title + ' ' + n, (i) => i[key + '_option_' + n] || null)
+      }
+      diff('소울', (i) => i.soul_name)
+      diff('소울 효과', (i) => i.soul_option)
+    }
+    return block
+  }
+  // 결산과 일별 변경에 같은 상세창을 사용한다. 휴대폰은 날짜 버튼으로 한 장씩 전환한다.
   function show(slot, sets) {
     const root = find('stats')
+    details
+      .querySelectorAll('.mobileSummary,.dateSwitch')
+      .forEach((node) => node.remove())
     root.replaceChildren()
     details.classList.toggle('paired', sets.length === 2)
     details.setAttribute('aria-label', slot + ' 장비 정보')
@@ -250,6 +312,23 @@ const gearUI = (() => {
           el('p', set.unavailable(slot) ? '조회 기록 없음' : '미착용'),
         )
       root.append(column)
+    }
+    if (sets.length === 2) {
+      const controls = el('div', null, 'dateSwitch')
+      sets.forEach((s, i) => {
+        // 연간 결산은 두 날짜의 월·일이 같으므로 연도도 같이 표시한다.
+        const button = el('button', s.title + ' · ' + s.date.slice(2))
+        button.setAttribute('aria-pressed', i === 1)
+        button.onclick = () => {
+          details.dataset.side = String(i)
+          ;[...controls.children].forEach((b, n) =>
+            b.setAttribute('aria-pressed', n === i),
+          )
+        }
+        controls.append(button)
+      })
+      details.dataset.side = '1'
+      root.before(mobileSummary(slot, sets), controls)
     }
     details.showModal()
     details.scrollTop = 0
@@ -363,6 +442,54 @@ const gearUI = (() => {
         { duration: 420, easing: 'ease-out' },
       )
   }
+  // 휴대폰 결산은 두 개의 5열 장비판 대신 한 부위씩 큰 버튼으로 보여 준다.
+  // 아이템이 사라진 날도 양쪽을 함께 열 수 있도록 합집합을 사용한다.
+  function mobileRows(sets, layout, changes) {
+    const list = el('div', null, 'mobilePairs')
+    const head = el('div', null, 'pairHeader')
+    const filter = el('button', '변경만 보기 · ' + changes.size)
+    filter.disabled = !changes.size
+    filter.setAttribute('aria-pressed', 'false')
+    filter.onclick = () => {
+      const only = list.classList.toggle('onlyChanges')
+      filter.setAttribute('aria-pressed', only)
+      filter.textContent = only ? '전체 보기' : '변경만 보기 · ' + changes.size
+      inventory.scrollTop = 0
+    }
+    head.append(el('b', '장비 비교'), filter)
+    list.append(head)
+    const dates = el('div', null, 'pairDates')
+    dates.append(
+      ...sets.map((s) => el('span', s.title + ' · ' + s.date.slice(2))),
+    )
+    list.append(dates)
+    const occupied = layout.filter(
+      (slot) => slot && sets.some((s) => s.map.has(slot)),
+    )
+    if (!occupied.length) list.append(el('p', '비교할 장비 기록이 없어요.'))
+    occupied.sort((a, b) => Number(changes.has(b)) - Number(changes.has(a)))
+    for (const slot of occupied) {
+      const btn = el('button', null, 'pairRow')
+      btn.dataset.slot = slot
+      if (changes.has(slot)) btn.classList.add('different')
+      for (const s of sets) {
+        const item = s.map.get(slot)
+        const cell = el('span', null, 'pairItem')
+        if (item) cell.append(icon(item))
+        cell.append(
+          el(
+            'span',
+            item?.item_name || (s.unavailable(slot) ? '기록 없음' : '미착용'),
+          ),
+        )
+        btn.append(cell)
+      }
+      btn.append(el('b', (changes.has(slot) ? '◆ ' : '') + slot))
+      btn.onclick = () => show(slot, sets)
+      list.append(btn)
+    }
+    inventory.append(list)
+  }
   // 전달받은 장비 사전과 선택된 날짜만 사용한다. 검색 결과 전체를 참조하지 않는다.
   function update({ row, catalogue, first, last, previous }) {
     // 오늘 처음 생성한 캐릭터의 결산은 단일 장비창으로 연결한다.
@@ -370,6 +497,7 @@ const gearUI = (() => {
     const compare = !row
     toggle.textContent = compare ? '장비 비교' : '장비 보기'
     panels.replaceChildren()
+    inventory.querySelector('.mobilePairs')?.remove()
     dock.classList.toggle('paired', compare)
     inventory.classList.toggle('paired', compare)
     const sets = compare
@@ -403,7 +531,10 @@ const gearUI = (() => {
     }
     // 일반 화면은 현재 장비창만 그린다. 이전 장비는 클릭 시 비교할 때 사용한다.
     if (!compare) draw(sets.at(-1), sets, layout, changes, !!previous)
-    else for (const set of sets) draw(set, sets, layout, changes, false)
+    else {
+      for (const set of sets) draw(set, sets, layout, changes, false)
+      mobileRows(sets, layout, changes)
+    }
   }
   return { update }
 })()
