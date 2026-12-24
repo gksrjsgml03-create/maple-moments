@@ -89,7 +89,53 @@ function accessories(title, android) {
   return extra
 }
 
-export function createLookup(api, registerAvatar) {
+// 장비 번호는 검색마다 달라지므로 DB에는 실제 착용 아이템만 저장하고 읽을 때 다시 묶는다.
+// 원본 전투력만 저장하며 사냥 장비가 더 강한 날도 보스 최고 기록을 따로 보존한다.
+async function dailyRecords(store, ocid, row, catalogue, pack) {
+  const worn = row.sets[0].length ? row.sets[0] : row.sets[row.preset] || []
+  const sample =
+    Number.isSafeInteger(row.power) && row.power >= 0
+      ? {
+          power: row.power,
+          preset: row.preset,
+          items: worn.map((i) => catalogue[i]),
+          extra: row.accessories.map((i) => catalogue[i]),
+          androidAvailable: row.androidAvailable,
+        }
+      : null
+  // 실제 장착 번호와 자동 보스 후보가 일치하는 경우만 보스 실측으로 인정한다.
+  const boss =
+    sample &&
+    worn.length &&
+    row.preset &&
+    presets.fixedPreset({ records: [row], catalogue }) === row.preset
+      ? sample
+      : null
+  async function best(kind, value) {
+    let found = value
+    if (store?.dailyPower) {
+      try {
+        found = (await store.dailyPower(ocid, row.date, kind, value)) ?? value
+      } catch {
+        console.warn('일일 최고 기록 DB 오류 · 이번 조회값을 사용합니다.')
+      }
+    }
+    if (!found) return null
+    return {
+      power: found.power,
+      preset: found.preset,
+      items: pack(found.items),
+      accessories: pack(found.extra),
+      androidAvailable: found.androidAvailable,
+    }
+  }
+  ;[row.peak, row.bossPeak] = await Promise.all([
+    best('all', sample),
+    best('boss', boss),
+  ])
+}
+
+export function createLookup(api, registerAvatar, store) {
   return async function lookup(name, dates, publish = () => {}) {
     const id = await api('id', { character_name: name })
     if (!id?.ocid)
@@ -110,6 +156,7 @@ export function createLookup(api, registerAvatar) {
         level: row.level,
         power: row.power,
         selected: row.selected,
+        source: row.source,
         fallback: row.fallback,
         estimated: row.estimated,
         reference: row.reference,
@@ -201,6 +248,7 @@ export function createLookup(api, registerAvatar) {
         power,
       })
       const latest = records.at(-1)
+      await dailyRecords(store, id.ocid, records[0], catalogue, pack)
       // 주간에서 확인한 착용 근거를 연간 화면과 첫 미리보기에도 재사용한다.
       // 이 경로는 DB만 읽으며 장비가 같은 캐릭터의 최근 6일 기록으로 한정한다.
       if (live && api.cached && equipment) {

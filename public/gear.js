@@ -263,8 +263,13 @@ const gearUI = (() => {
     )
     const map = new Map(items.map((item) => [item.item_equipment_slot, item]))
     const subtitle =
-      (worn ? '실제 착용' : '비교 장비') +
-      (row.selected ? ' ' + row.selected + '번' : '')
+      (row.source === 'boss'
+        ? '보스 착용 최고'
+        : row.source === 'all'
+          ? '일일 최고'
+          : worn
+            ? '실제 착용'
+            : '비교 장비') + (row.selected ? ' ' + row.selected + '번' : '')
     // 별도 조회에 실패했을 때 아이템이 사라진 것처럼 변경 표시를 붙이지 않는다.
     const unavailable = (slot) =>
       slot === '안드로이드'

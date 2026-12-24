@@ -34,7 +34,7 @@ try {
   await page.waitForSelector('article:first-child .portrait canvas')
   // 기본 화면의 고정 번호와 두 가지 추가 아이콘부터 점검한다.
   const chosen = await page.locator('#preset option:checked').innerText()
-  assert.match(chosen, /보스 자동|세팅 추적/)
+  assert.match(chosen, /보스 자동|세팅 추적|보스 최고|자동 · 실제 착용/)
   console.log(chosen)
   for (const slot of ['칭호', '안드로이드']) {
     await page.waitForSelector('#gearDock [data-slot="' + slot + '"] img', {

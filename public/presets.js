@@ -104,6 +104,34 @@ const presets = (() => {
     )
   }
   function choose(row, requested, fixedId) {
+    // 자동은 그날 착용이 확인된 보스 최고값을 우선한다. 전체 최고와 최신 착용은
+    // 별도 선택지다. 최고점 이후 같은 번호의 장비가 바뀌었어도 당시 장비를 보여 준다.
+    const peak =
+      requested === 'peak'
+        ? row.peak
+        : requested === 'auto'
+          ? row.bossPeak
+          : null
+    if (peak) {
+      return {
+        ...row,
+        power: peak.power,
+        originalPower: row.power,
+        actual: true,
+        selected: peak.preset,
+        preset: peak.preset,
+        automatic: requested === 'auto',
+        source: requested === 'auto' ? 'boss' : 'all',
+        estimated: false,
+        reference: null,
+        sets: [peak.items],
+        accessories: peak.accessories,
+        androidAvailable: peak.androidAvailable,
+        // 다른 시점의 미착용 추정치를 실측값 옆에 섞지 않는다.
+        powers: [1, 2, 3].map((n) => (n === peak.preset ? peak.power : null)),
+      }
+    }
+    if (requested === 'peak') requested = '0'
     const values = row.powers || []
     // 모든 프리셋이 같은 사냥 옵션을 공유하거나 번호가 누락돼도 장착 목록(0번)은 유효하다.
     // 보스 판별 실패와 실제 미착용을 구별하고 수동으로 선택한 빈 번호는 그대로 둔다.
@@ -147,7 +175,9 @@ const presets = (() => {
         let selected = id
         if (requested === 'auto') {
           const options = bossChoices(candidates(row, data))
-          const match = track(options, anchor, id) || strongest(options)
+          const match = row.bossPeak
+            ? options.find((o) => o.id === row.bossPeak.preset && o.worn)
+            : track(options, anchor, id) || strongest(options)
           selected = match?.id ?? null
           if (match) {
             anchor = match
@@ -157,7 +187,10 @@ const presets = (() => {
         return {
           ...choose(row, requested, selected),
           tracked:
-            requested === 'auto' && selected != null && selected !== fixedId,
+            requested === 'auto' &&
+            !row.bossPeak &&
+            selected != null &&
+            selected !== fixedId,
         }
       })
       .reverse()

@@ -46,12 +46,38 @@ export async function openStore({ url = process.env.DATABASE_URL, file } = {}) {
     await execute('DELETE FROM moments_api_cache WHERE expires <= $1', [
       Date.now(),
     ])
+    // 검색 캐시와 분리한다. 캐시 만료나 재시작으로 그날의 실제 최고 기록이 사라지면 안 된다.
+    // 닉네임이 바뀌어도 같은 캐릭터를 찾을 수 있게 OCID의 해시만 키에 사용한다.
+    await execute(`CREATE TABLE IF NOT EXISTS moments_daily_power (
+      character_key TEXT NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL,
+      power BIGINT NOT NULL, gear BYTEA NOT NULL,
+      PRIMARY KEY(character_key,day,kind))`)
   } catch (e) {
     await close()
     throw e
   }
   let writes = 0
   return {
+    // 종류별 최고 전투력과 그 시점의 장비를 한 번에 교체한다. 동시에 낮은 값이
+    // 뒤늦게 도착해도 DB에서 직접 비교하므로 기존 최고값을 덮어쓰지 않는다.
+    async dailyPower(ocid, day, kind, sample) {
+      const key = [createHash('sha256').update(ocid).digest('hex'), day, kind]
+      if (sample && Number.isSafeInteger(sample.power) && sample.power >= 0) {
+        const bytes = await compress(JSON.stringify(sample))
+        await execute(
+          `INSERT INTO moments_daily_power(character_key,day,kind,power,gear)
+          VALUES($1,$2,$3,$4,$5) ON CONFLICT(character_key,day,kind)
+          DO UPDATE SET power=excluded.power,gear=excluded.gear
+          WHERE excluded.power>moments_daily_power.power`,
+          [...key, sample.power, bytes],
+        )
+      }
+      const row = await execute(
+        'SELECT gear FROM moments_daily_power WHERE character_key=$1 AND day=$2 AND kind=$3',
+        key,
+      )
+      return row ? JSON.parse((await expand(row.gear)).toString()) : null
+    },
     async get(id) {
       const row = await execute(
         'SELECT payload FROM moments_api_cache WHERE id=$1 AND expires>$2',

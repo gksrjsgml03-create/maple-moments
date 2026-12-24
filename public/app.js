@@ -56,9 +56,11 @@ async function start(period, requestedName = name) {
             ' · ' +
             r.date +
             (r.power != null
-              ? (r.fallback
-                  ? '\n실제 착용 · '
-                  : '\n보스 ' + r.selected + '번 · ') +
+              ? (r.source === 'boss'
+                  ? '\n보스 착용 최고 · '
+                  : r.fallback
+                    ? '\n실제 착용 · '
+                    : '\n보스 ' + r.selected + '번 · ') +
                 (r.reference
                   ? r.reference.date.slice(5) + ' 착용 기반 추정'
                   : r.estimated
@@ -159,13 +161,16 @@ function render(data, index = 0) {
   const selection = presets.select(data, preset.value)
   rows = selection.rows
   last = rows.length
-  preset.options[0].textContent = rows.at(-1)?.fallback
-    ? '자동 · 실제 착용'
-    : rows.some((row) => row.tracked)
-      ? '보스 · 세팅 추적'
-      : selection.fixedId
-        ? '보스 자동 · ' + selection.fixedId + '번'
-        : '자동 · 실제 착용'
+  preset.options[0].textContent =
+    rows.at(-1)?.source === 'boss'
+      ? '자동 · 보스 최고'
+      : rows.at(-1)?.fallback
+        ? '자동 · 실제 착용'
+        : rows.some((row) => row.tracked)
+          ? '보스 · 세팅 추적'
+          : selection.fixedId
+            ? '보스 자동 · ' + selection.fixedId + '번'
+            : '자동 · 실제 착용'
   document
     .querySelectorAll('[data-mode]')
     .forEach((b) => b.classList.toggle('active', b.dataset.mode === mode))

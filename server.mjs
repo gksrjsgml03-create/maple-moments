@@ -32,9 +32,9 @@ if (process.env.CACHE_MODE !== 'memory') {
   }
 }
 const search = cacheSearch(
-  createLookup(cachedApi(createNexonClient(key), store), registerAvatar),
-  // 최신 상태가 과거 날짜와 함께 15분씩 고정되지 않게 한다.
-  { ttl: 30000 },
+  createLookup(cachedApi(createNexonClient(key), store), registerAvatar, store),
+  // 진행 중인 동일 검색만 공유한다. 다음 검색은 오늘의 넥슨 원본을 다시 확인한다.
+  { ttl: 0 },
 )
 const files = {
   '/search.js': 'search.js',

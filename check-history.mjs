@@ -223,8 +223,67 @@ try {
   assert.equal(requests, 1)
   await store.put('expired', { 번호: 3 }, -100)
   assert.equal(await store.get('expired'), null)
+  // 같은 날 사냥 → 보스 → 더 높은 사냥 → 낮은 보스 순으로 검색한다.
+  // 가상 프리셋 추정치가 DB에 저장되거나 이전 장비 인덱스가 섞이면 실패해야 한다.
+  const hunt = {
+    item_name: '사냥 반지',
+    item_equipment_slot: '반지1',
+    potential_option_1: '아이템 드롭률 +40%',
+  }
+  const observe = async (power, preset, name) => {
+    const ring = {
+      item_name: name,
+      item_equipment_slot: '반지1',
+      potential_option_1: 'STR +10%',
+    }
+    const equipment = {
+      preset_no: preset,
+      item_equipment: preset === 1 ? [ring] : [hunt],
+      item_equipment_preset_1: [ring],
+      item_equipment_preset_2: [hunt],
+    }
+    const replies = {
+      id: { ocid: 'test' },
+      'character/basic': { character_class: '아델', character_level: 280 },
+      'character/stat': {
+        final_stat: stats.final_stat.map((s) =>
+          s.stat_name === '전투력' ? { ...s, stat_value: power } : s,
+        ),
+      },
+      'character/item-equipment': equipment,
+    }
+    const data = await createLookup(
+      async (path) => replies[path],
+      () => null,
+      store,
+    )('테스트', [dates[0]])
+    const pick = (mode) => presets.select(data, mode).rows[0]
+    return {
+      auto: pick('auto'),
+      peak: pick('peak'),
+      current: pick('0'),
+      catalogue: data.catalogue,
+    }
+  }
+  const initial = await observe(100, 2, '미착용')
+  assert.ok(initial.auto.estimated && initial.auto.power > 100)
+  assert.equal(initial.peak.power, 100)
+  await observe(200, 1, '최고 반지')
+  const later = await observe(300, 2, '다른 반지')
+  assert.equal(later.auto.power, 200)
+  assert.equal(later.auto.estimated, false)
+  assert.equal(later.catalogue[later.auto.sets[0][0]].item_name, '최고 반지')
+  assert.equal(later.peak.power, 300)
+  assert.equal(later.current.power, 300)
+  assert.equal(await store.dailyPower('test', dates[1], 'all'), null)
+  assert.equal(await store.dailyPower('other', dates[0], 'all'), null)
   await store.close()
   store = await openStore({ file, url: null })
+  const restarted = await observe(150, 1, '낮은 반지')
+  assert.equal(restarted.auto.power, 200)
+  assert.equal(restarted.peak.power, 300)
+  assert.equal(restarted.current.power, 150)
+  console.log('PASS  일일 실측 최고와 보스 최고 분리, 장비 복원 및 재시작')
   assert.deepEqual(await read(cachedApi(api, store)), { 번호: 1 })
   assert.equal(requests, 1)
 } finally {

@@ -86,11 +86,14 @@ const renderCards = (() => {
         r.power != null && prev?.power != null
           ? signed(r.power - prev.power)
           : ''
-      const info = r.fallback
-        ? '보스 판별 불가 · 실제 착용'
-        : r.selected
-          ? '장비 ' + r.selected + '번' + (r.tracked ? ' · 세팅 추적' : '')
-          : '착용 장비'
+      const info = r.source
+        ? (r.source === 'boss' ? '보스 착용 최고' : '일일 최고') +
+          (r.selected ? ' · ' + r.selected + '번' : '')
+        : r.fallback
+          ? '보스 판별 불가 · 실제 착용'
+          : r.selected
+            ? '장비 ' + r.selected + '번' + (r.tracked ? ' · 세팅 추적' : '')
+            : '착용 장비'
       const caption =
         r.power == null
           ? r.automatic
