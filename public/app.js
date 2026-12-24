@@ -19,6 +19,43 @@ let mode = 'week',
 
 let current
 const preset = $('#preset')
+// 브라우저 시계가 서버와 달라도 응답 시점 기준 남은 초를 표시한다.
+// 타이머는 버튼만 갱신한다. 시간이 끝나도 사용자가 누르기 전에는 조회하지 않는다.
+const refresh = $('#refresh')
+let availableAt = 0,
+  refreshTimer
+function updateRefresh() {
+  clearTimeout(refreshTimer)
+  const left = Math.max(0, Math.ceil((availableAt - Date.now()) / 1000))
+  refresh.disabled = loading || left > 0
+  const mmss = [Math.floor(left / 60), left % 60]
+    .map((n) => String(n).padStart(2, '0'))
+    .join(':')
+  refresh.textContent = loading
+    ? '↻ 조회 중'
+    : left
+      ? '↻ ' + mmss
+      : '↻ 새로고침'
+  refresh.title =
+    (current?.fetchedAt
+      ? '넥슨 조회 ' +
+        new Date(current.fetchedAt).toLocaleTimeString('ko-KR', {
+          timeZone: 'Asia/Seoul',
+        }) +
+        ' · '
+      : '') + (left ? mmss + ' 후 갱신 가능' : '오늘 전투력과 장비 다시 조회')
+  if (active && left)
+    refreshTimer = setTimeout(
+      updateRefresh,
+      Math.min(1000, availableAt - Date.now()),
+    )
+}
+refresh.onclick = () => {
+  if (!refresh.disabled && active) start(mode, name, true)
+}
+document.addEventListener('visibilitychange', () => {
+  if (active && !document.hidden) updateRefresh()
+})
 
 // 날짜를 그대로 유지하고 선택한 장비로 한 번만 다시 그린다.
 preset.onchange = () => render(current, dest)
@@ -30,9 +67,10 @@ function notice(msg, delay = 5000) {
 }
 let pendingSearch
 // 늦게 도착한 예전 검색이 새 화면을 덮지 않도록 요청 번호를 확인한다.
-async function start(period, requestedName = name) {
+async function start(period, requestedName = name, refreshToday = false) {
   const id = ++request
   loading = true
+  updateRefresh()
   notice('성장 기록과 장비 프리셋을 조회하고 있어요…', 0)
   try {
     if (location.protocol === 'file:')
@@ -91,7 +129,10 @@ async function start(period, requestedName = name) {
     if (!active || name !== requestedName) preset.value = 'auto'
     name = requestedName
     mode = period
-    render(data)
+    availableAt =
+      Date.now() + Math.max(0, (data.refreshAt ?? 0) - (data.serverNow ?? 0))
+    // 갱신 후 오늘로 이동하되 사용자가 선택한 최고 기록·실제 착용 구분은 유지한다.
+    render(data, refreshToday ? data.records.length - 1 : 0)
     notice(
       data.partial
         ? '넥슨 호출 한도에 도달해 ' +
@@ -101,21 +142,32 @@ async function start(period, requestedName = name) {
             '개 기록만 표시해요.'
         : data.latestMissing
           ? '오늘 기록을 받지 못해 과거 기록만 표시해요.'
-          : data.shortHistory
-            ? '캐릭터 생성일 ' +
-              data.createdDate +
-              '부터 ' +
-              data.records.length +
-              '개 기록을 표시해요.'
-            : '',
+          : refreshToday
+            ? !data.fetchedAt
+              ? '오늘 전투력이나 장비가 누락됐어요. 잠시 후 다시 시도해 주세요.'
+              : preset.value === '0'
+                ? '오늘 실제 착용 기록을 확인했어요.'
+                : '오늘 기록을 확인했어요. 최신 장비는 ‘실제 착용’에서 확인하세요.'
+            : data.shortHistory
+              ? '캐릭터 생성일 ' +
+                data.createdDate +
+                '부터 ' +
+                data.records.length +
+                '개 기록을 표시해요.'
+              : '',
     )
   } catch (e) {
     if (id === request) notice(e.message)
   } finally {
-    if (id === request) loading = false
+    if (id === request) {
+      loading = false
+      updateRefresh()
+    }
   }
 }
 function home() {
+  clearTimeout(refreshTimer)
+  availableAt = 0
   pendingSearch?.abort()
   request++
   active = loading = false

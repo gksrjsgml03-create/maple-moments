@@ -2,6 +2,7 @@
 import { createNexonClient } from './nexon.mjs'
 import { createLookup, recordDates } from './history.mjs'
 import { cacheSearch } from './search-cache.mjs'
+import { createLimiter } from './search-policy.mjs'
 import { registerAvatar, portrait } from './portrait.mjs'
 import http from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -38,9 +39,10 @@ const client = createNexonClient(key, {
     return fetch(...args)
   },
 })
+const retryAfter = createLimiter()
 const search = cacheSearch(
   createLookup(cachedApi(client, store), registerAvatar, store),
-  // 진행 중인 동일 검색만 공유한다. 다음 검색은 오늘의 넥슨 원본을 다시 확인한다.
+  // 완성된 화면은 재사용하지 않는다. 캐릭터별 오늘 원본만 5분간 공유한다.
   { ttl: 0 },
 )
 const files = {
@@ -72,8 +74,19 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify(result))
     }
     if (pathname === '/api') {
-      await store?.count('search')
       res.setHeader('Content-Type', 'application/json; charset=utf-8')
+      res.setHeader('Cache-Control', 'no-store')
+      // 검색 대기열과 DB·넥슨 호출보다 먼저 제한한다. 스트림도 시작 전에 429를 받는다.
+      const wait = retryAfter(req.socket.remoteAddress)
+      if (wait) {
+        res.writeHead(429, { 'Retry-After': String(wait) })
+        return res.end(
+          JSON.stringify({
+            error: '검색이 많아요. ' + wait + '초 후 다시 시도해 주세요.',
+          }),
+        )
+      }
+      await store?.count('search')
       const name = q.get('name'),
         annual = q.get('period') === 'year'
       if (!key)
@@ -81,7 +94,6 @@ const server = http.createServer(async (req, res) => {
       if (!/^[가-힣a-zA-Z0-9]{2,12}$/.test(name || ''))
         throw new ServiceError('input', '닉네임을 확인해 주세요.')
       const dates = recordDates(annual)
-      res.setHeader('Cache-Control', 'no-store')
       // 일반 JSON 조회는 유지하고 웹 화면에서 요청한 경우에만 진행 상황을 한 줄씩 보낸다.
       if (req.headers.accept === 'application/x-ndjson') {
         res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8')

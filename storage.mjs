@@ -112,7 +112,7 @@ export async function openStore({ url = process.env.DATABASE_URL, file } = {}) {
 
 // 날짜·캐릭터·API별로 요청을 합쳐 주간/연간 검색의 겹치는 날짜까지 공유한다.
 // 닉네임 매핑은 15분, 과거 기록은 24시간 보관한다. 날짜가 없는 최신 조회는
-// 서버 검색 캐시에서만 잠시 합쳐 일자별 DB에 어제의 값이 남지 않게 한다.
+// search-policy.mjs가 한국 날짜와 OCID를 기준으로 5분간 한 묶음으로 관리한다.
 export function cachedApi(api, store) {
   const pending = new Map()
   let warned = false

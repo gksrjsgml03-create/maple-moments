@@ -3,6 +3,7 @@ import { compare, readPower } from './power.mjs'
 import { ServiceError } from './service-error.mjs'
 import { refinePower } from './observed-power.mjs'
 import presets from './public/presets.js'
+import { createLiveCache } from './search-policy.mjs'
 
 // 테스트에서는 시각을 밀리초 단위로 지정해 월말과 한국 시간 경계를 확인한다.
 export function recordDates(annual, now = Date.now()) {
@@ -136,8 +137,12 @@ async function dailyRecords(store, ocid, row, catalogue, pack) {
   ])
 }
 
-export function createLookup(api, registerAvatar, store) {
+export function createLookup(api, registerAvatar, store, clock = Date.now) {
+  // 기간·검색자와 무관하게 같은 캐릭터의 오늘 기록을 공유한다.
+  const liveCache = createLiveCache(store, clock)
   return async function lookup(name, dates, publish = () => {}) {
+    let fetchedAt = null,
+      refreshAt = null
     const id = await api('id', { character_name: name })
     if (!id?.ocid)
       throw new ServiceError(
@@ -180,18 +185,28 @@ export function createLookup(api, registerAvatar, store) {
       // 이번 검색에서 추가 네트워크 요청은 하지 않는다.
       const read = partial ? api.cached : api
       if (!read) break
-      const day = await Promise.all([
-        ...['basic', 'stat', 'item-equipment'].map((p) =>
-          read('character/' + p, params),
-        ),
-        // 안드로이드 프리셋은 일반 장비 번호와 별개다. 그날의 실제 동행 정보를 쓴다.
-        read('character/android-equipment', params).catch(() => null),
-      ]).catch((error) => {
+      const loadDay = () =>
+        Promise.all([
+          ...['basic', 'stat', 'item-equipment'].map((p) =>
+            read('character/' + p, params),
+          ),
+          // 안드로이드 프리셋은 일반 장비 번호와 별개다. 그날의 실제 동행 정보를 쓴다.
+          read('character/android-equipment', params).catch(() => null),
+        ])
+      const result = await (
+        live
+          ? liveCache(id.ocid, date, loadDay)
+          : loadDay().then((day) => ({ day }))
+      ).catch((error) => {
         if (error.reason !== 'limit') throw error
         partial = true
-        return []
+        return { day: [] }
       })
-      const [b, s, equipment, android] = day
+      if (live && result.fetchedAt != null) {
+        fetchedAt = result.fetchedAt
+        refreshAt = result.refreshAt
+      }
+      const [b, s, equipment, android] = result.day
       if (!createdDate && b?.character_date_create) {
         // 날짜만 제공되면 한국 달력의 해당 날짜, 시간대가 있으면 한국 시각으로 변환한다.
         const raw = b.character_date_create
@@ -313,6 +328,9 @@ export function createLookup(api, registerAvatar, store) {
     }
     return {
       catalogue,
+      fetchedAt,
+      refreshAt,
+      serverNow: clock(),
       partial,
       latestMissing: !records.at(-1).live,
       requestedCount: total,

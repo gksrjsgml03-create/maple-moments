@@ -239,10 +239,6 @@ body.play {
   }
   #openGear {
     display: inline-flex;
-    position: fixed;
-    z-index: 6;
-    left: calc(50% + 85px);
-    top: calc(4vh + 52px);
     font-size: 13px;
     color: #ffdc97;
     border: 1px solid #deaa56;
@@ -250,22 +246,17 @@ body.play {
     padding: 6px 10px;
     background: #171d3e;
   }
-  #filter {
-    left: calc(50% - 43px);
-  }
   #stage article {
     width: min(79vw, 430px);
   }
 }
-@media (max-aspect-ratio: 1/1) and (max-width: 1030px) {
-  #openGear {
-    top: calc(9dvh + 44px);
-  }
-}
-@media (max-height: 700px) {
-  #openGear {
-    top: calc(2% + 34px);
-  }
+/* 작은 화면은 네 조작부를 한 줄에 맞춘다. 위치는 style.css의 #filter 한 곳에서 조절한다. */
+@media(max-width:540px){
+  #filter{gap:3px}
+  #filter label{font-size:0}
+  #filter select{font-size:12px;max-width:calc(100vw - 216px)}
+  #filter button{font-size:12px;margin:0;padding:6px 4px}
+  #refresh{width:79px}
 }
 @media (max-width: 440px) {
   .stars {

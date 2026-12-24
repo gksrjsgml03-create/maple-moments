@@ -49,8 +49,9 @@ for (const run of [1, 2]) {
     assert.ok(
       final.result.records.every((d) => d.power === d.powers[d.preset - 1]),
     )
-    // 최신 날짜의 네 API는 과거 기록과 달리 DB에 저장하지 않는다.
-    if (run === 2) assert.equal(calls, 4)
+    // 오늘 묶음은 5분간 DB에도 남으므로 재시작 직후에는 외부 호출이 필요 없다.
+    assert.equal(final.result.refreshAt - final.result.fetchedAt, 300000)
+    if (run === 2) assert.equal(calls, 0)
   } finally {
     await new Promise((resolve) => server.close(resolve))
   }

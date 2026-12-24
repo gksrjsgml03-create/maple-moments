@@ -19,6 +19,20 @@ try {
     await response.arrayBuffer()
   }
   assert.equal((await get('/api?name=x')).status, 400)
+  // 잘못된 검색도 한도에 포함한다. 전달 헤더를 바꿔도 직접 연결 주소로 제한한다.
+  for (let i = 1; i < 10; i++)
+    assert.equal((await get('/api?name=x')).status, 400)
+  const blocked = await fetch(
+    'http://127.0.0.1:' + server.address().port + '/api?name=x',
+    {
+      headers: {
+        'X-Forwarded-For': '192.0.2.1',
+        Accept: 'application/x-ndjson',
+      },
+    },
+  )
+  assert.equal(blocked.status, 429)
+  assert.ok(Number(blocked.headers.get('retry-after')) > 0)
   for (const path of ['/.env', '/server.mjs', '/metrics.js', '/metrics.css']) {
     assert.equal((await get(path)).status, 404, path)
   }

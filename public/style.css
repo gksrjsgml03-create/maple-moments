@@ -418,7 +418,7 @@ meter::-webkit-meter-optimum-value {
   background: #b2d930;
 }
 /* 좁은 화면에서도 날짜 이동과 장비 버튼을 한 줄에 두기 위해 필터 간격을 여기서 조절한다. */
-#today {
+#today,#refresh {
   color: #ffdc97;
   font-size: 13px;
   background: var(--panel);
@@ -430,6 +430,9 @@ meter::-webkit-meter-optimum-value {
 #today:disabled {
   display: none;
 }
+/* 버튼 너비를 고정해 초가 바뀌어도 옆의 장비 버튼이 움직이지 않는다. */
+#refresh{width:94px;font-variant-numeric:tabular-nums;color:#99f4da;border-color:#76d9c5}
+#refresh:disabled{cursor:default;color:#c5d1ea;border-color:#7381ac;background:#121735e6}
 @media (max-width: 480px) {
   #filter label {
     font-size: 0;
@@ -439,6 +442,9 @@ meter::-webkit-meter-optimum-value {
   }
 }
 #filter {
+  display:flex;
+  align-items:center;
+  gap:4px;
   position: fixed;
   top: calc(4vh + 52px);
   left: 50%;

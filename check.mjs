@@ -51,6 +51,9 @@ try {
     if (url.pathname === '/api') {
       const result = {
         ...sample(url.searchParams.get('period')),
+        fetchedAt: Date.now(),
+        serverNow: Date.now(),
+        refreshAt: Date.now() + 300000,
         name: url.searchParams.get('name'),
       }
       // 주간은 진행 상황이 있는 스트림, 연간은 일반 JSON을 사용해 두 경로를 모두 검증한다.
@@ -76,6 +79,17 @@ try {
   await p.press('input', 'Enter')
   await p.waitForSelector('article:first-child')
   assert.equal(await p.inputValue('#preset'), 'auto')
+  // 서버가 알려 준 남은 시간 동안 비활성화하고, 만료 후 클릭하면 오늘 카드로 간다.
+  assert.ok(await p.isDisabled('#refresh'))
+  assert.match(await p.innerText('#refresh'), /↻ 0[45]:/)
+  await p.evaluate(() => {
+    availableAt = Date.now() - 1
+    updateRefresh()
+  })
+  await p.click('#refresh')
+  await p.waitForFunction(() => !loading && dest === last - 1)
+  assert.ok(await p.isDisabled('#refresh'))
+  await p.evaluate(() => go(0, true))
   // 과거의 고점과 관계없이 최신 장비에서 고른 번호를 모든 날짜에 적용한다.
   const ids = await p.evaluate(() => {
     const data = {
@@ -259,6 +273,12 @@ try {
   assert.match(await p.innerText('#hint'), /처음부터/)
   console.log('PASS  1년 결산과 차트')
   await p.setViewportSize({ width: 390, height: 844 })
+  assert.ok(
+    await p.evaluate(() => {
+      const box = document.querySelector('#filter').getBoundingClientRect()
+      return box.left >= 0 && box.right <= innerWidth
+    }),
+  )
   await p.click('#openGear')
   assert.equal(await p.locator('#inventory .gearPanel').count(), 2)
   await shot('mobile-compare')

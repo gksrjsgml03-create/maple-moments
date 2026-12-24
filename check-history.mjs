@@ -10,8 +10,74 @@ import { fileURLToPath } from 'node:url'
 import { readPower, compare } from './power.mjs'
 import { refinePower } from './observed-power.mjs'
 import presets from './public/presets.js'
+import { createLimiter, refreshMs } from './search-policy.mjs'
 
 const boundary = Date.parse('2024-04-01T02:00:00+09:00')
+// 동일 IP만 제한하고 창 경계에서 정확히 만료되는지 가짜 시계로 확인한다.
+let tick = 0
+const allow = createLimiter(() => tick)
+for (let batch = 0; batch < 3; batch++) {
+  tick = batch * 60000
+  for (let i = 0; i < 10; i++) assert.equal(allow('가'), 0)
+  assert.equal(allow('가'), batch === 2 ? 480 : 60)
+}
+assert.equal(allow('나'), 0)
+tick = 600000
+assert.equal(allow('가'), 0)
+// 두 기간이 동시에 열려도 오늘 묶음은 한 번만 조회하고, 만료 시점에는
+// 전투력과 장비가 함께 바뀌어야 한다. 과거 원본은 DB에서 읽어 호출량을 검증한다.
+{
+  const db = await openStore({ url: null, file: ':memory:' })
+  try {
+    let now = boundary,
+      version = 1,
+      calls = 0,
+      liveCalls = 0
+    const api = cachedApi(async (path, params) => {
+      calls++
+      if (path === 'id') return { ocid: 'cache-test' }
+      if (!params.date) liveCalls++
+      if (path === 'character/basic')
+        return { character_level: 280, character_class: '아델' }
+      if (path === 'character/stat')
+        return { final_stat: [{ stat_name: '전투력', stat_value: version }] }
+      if (path === 'character/item-equipment')
+        return {
+          preset_no: 1,
+          item_equipment: [
+            { item_equipment_slot: '무기', item_name: '무기' + version },
+          ],
+        }
+      return {}
+    }, db)
+    const lookup = createLookup(
+      api,
+      () => null,
+      db,
+      () => now,
+    )
+    const run = (annual) => lookup('테스트', recordDates(annual, now))
+    const [week, year] = await Promise.all([run(false), run(true)])
+    assert.equal(liveCalls, 4)
+    assert.equal(week.refreshAt, year.refreshAt)
+    const before = calls
+    version = 2
+    now += refreshMs - 1
+    assert.equal((await run(false)).records.at(-1).power, 1)
+    assert.equal(calls, before)
+    now++
+    const updated = await run(false)
+    assert.equal(calls - before, 4)
+    const row = updated.records.at(-1)
+    assert.equal(row.power, 2)
+    assert.equal(updated.catalogue[row.sets[0][0]].item_name, '무기2')
+    console.log(
+      'PASS  주간·연간 공유, 만료 직전 0건, 5분 후 오늘 장비·전투력 등 4건 갱신',
+    )
+  } finally {
+    await db.close()
+  }
+}
 // 한국 시간 2시 전에는 어제가 제외되어도 오늘이 마지막이어야 한다.
 assert.equal(recordDates(false, boundary - 1).at(-2), '2024-03-30')
 assert.equal(recordDates(true, boundary - 86400000).at(-2), '2024-02-29')
@@ -230,7 +296,10 @@ try {
     item_equipment_slot: '반지1',
     potential_option_1: '아이템 드롭률 +40%',
   }
+  // 서버를 다시 띄워도 5분 안에는 이전 원본을 공유하므로 각 관측은 5분씩 띄운다.
+  let observedAt = boundary
   const observe = async (power, preset, name) => {
+    observedAt += refreshMs
     const ring = {
       item_name: name,
       item_equipment_slot: '반지1',
@@ -256,6 +325,7 @@ try {
       async (path) => replies[path],
       () => null,
       store,
+      () => observedAt,
     )('테스트', [dates[0]])
     const pick = (mode) => presets.select(data, mode).rows[0]
     return {
@@ -270,6 +340,10 @@ try {
   assert.equal((await store.report('테스트', 0)).total, 1)
   assert.ok(initial.auto.estimated && initial.auto.power > 100)
   assert.equal(initial.peak.power, 100)
+  observedAt -= 1
+  const cached = await observe(999, 1, '만료 직전')
+  assert.equal(cached.current.power, 100)
+  observedAt -= refreshMs - 1
   await observe(200, 1, '최고 반지')
   const later = await observe(300, 2, '다른 반지')
   assert.equal(later.auto.power, 200)
