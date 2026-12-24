@@ -4,7 +4,7 @@
 import { openStore, cachedApi } from './storage.mjs'
 import { compare, readPower } from './power.mjs'
 import { recordDates } from './history.mjs'
-import { refinePower } from './observed-power.mjs'
+import { refinePower, distance } from './observed-power.mjs'
 import presets from './public/presets.js'
 
 const store = await openStore()
@@ -68,6 +68,11 @@ try {
           const error = (value) => 100 * Math.abs(value / readPower(stats) - 1)
           results.push({
             job,
+            // 전투력에 쓰이는 부위·옵션이 같은 날은 날짜 사이의 외부 변동을 재는 대조군이다.
+            changed: distance(worn, prev.worn) !== 0,
+            switched: prev.preset !== gear.preset_no,
+            // 직전 장비창에 실제로 존재했던 조합만 따로 집계해 가상 조합과 구분한다.
+            available: prev.sets.some((items) => distance(worn, items) === 0),
             date,
             reference: row.references[1]?.date,
             base: error(baseline),
@@ -75,7 +80,15 @@ try {
           })
         }
       }
-      prior.unshift({ date, job, level, stats, worn })
+      prior.unshift({
+        date,
+        job,
+        level,
+        stats,
+        worn,
+        preset: gear.preset_no,
+        sets: [1, 2, 3].map((n) => gear['item_equipment_preset_' + n]),
+      })
     }
   }
   // 표본 수가 적으므로 평균과 최댓값을 같이 출력한다. 추정 불가를 0%로 처리하지 않는다.
@@ -83,8 +96,8 @@ try {
   if (process.env.DETAIL) console.table(results)
   if (!results.length)
     throw Error('같은 레벨의 비교 가능한 과거 기록이 없습니다.')
-  for (const job of [...new Set(results.map((r) => r.job)), '전체']) {
-    const rows = results.filter((r) => job === '전체' || job === r.job)
+  function report(job, rows) {
+    if (!rows.length) return console.log(job, '표본 없음')
     const mean = (k) =>
       (rows.reduce((s, r) => s + r[k], 0) / rows.length).toFixed(3)
     console.log(
@@ -99,6 +112,28 @@ try {
       '%',
     )
   }
+  for (const job of new Set(results.map((r) => r.job)))
+    report(
+      job,
+      results.filter((r) => r.job === job),
+    )
+  report('전체', results)
+  report(
+    '동일 장비',
+    results.filter((r) => !r.changed),
+  )
+  report(
+    '장비 변경',
+    results.filter((r) => r.changed),
+  )
+  report(
+    '제논 장비 변경',
+    results.filter((r) => r.changed && r.job === '제논'),
+  )
+  report(
+    '직전 프리셋 재현',
+    results.filter((r) => r.changed && r.switched && r.available),
+  )
 } finally {
   await store.close()
 }

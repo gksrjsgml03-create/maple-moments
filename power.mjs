@@ -56,6 +56,8 @@ function gear(items, level) {
   const flat = Object.fromEntries(axes.map((k) => [k, 0]))
   const rate = { ...flat }
   let { points, damage, crit } = accessories(items)
+  // 사냥 세팅의 강도를 구분할 때만 사용한다. 드롭·메소 자체는 전투력에 더하지 않는다.
+  let farming = 0
   for (const k of axes) flat[k] = points * (k === 'HP' ? 25 : 1)
   for (const item of items) {
     // 예비 반지는 장착 중인 반지와 동시에 효과를 주지 않는다.
@@ -92,6 +94,10 @@ function gear(items, level) {
             ) * Number(scaled[3])
           continue
         }
+        const hunt = text.match(
+          /^(?:아이템드[롭랍][률율]|메소획득량):?\+?(\d+)%$/,
+        )
+        if (hunt) farming += Number(hunt[1])
         const match = text.match(
           /^(STR|DEX|INT|LUK|최대HP|MaxHP|HP|올스탯|공격력|마력|데미지|보스(?:몬스터)?(?:공격시)?데미지|크리티컬데미지):?\+?([\d,]+(?:\.\d+)?)(%?)$/,
         )
@@ -106,7 +112,7 @@ function gear(items, level) {
       }
     }
   }
-  return { flat, rate, damage, crit }
+  return { flat, rate, damage, crit, farming }
 }
 
 // AP 투자량으로 주스탯을 찾는다. AP 정보가 없으면 최종 능력치 순으로 대체한다.
@@ -121,7 +127,9 @@ function factors(stats, job) {
   const attack =
     main === 'INT' && !['제논', '데몬어벤져'].includes(job) ? '마력' : '공격력'
   function weighted(s) {
-    if (job === '제논') return (s.STR + s.DEX + s.LUK) * 4
+    // 제논은 세 축에 각각 올스탯을 적용한 뒤 합산한다. 두 세팅에 공통인
+    // 배수는 비율 계산에서 약분된다. 넥슨의 직업 보정식 자체를 복원한 값은 아니다.
+    if (job === '제논') return s.STR + s.DEX + s.LUK
     // 심볼 HP를 분리할 수 없을 때의 근삿값. 이 계수는 넥슨 공식 수치가 아니다.
     // https://maple.dwjeong.com/encyclopedia/combat-power
     if (job === '데몬어벤져') return s.HP * 0.175 + s.STR
@@ -202,8 +210,19 @@ export function compare(statsResponse, equipment, job, level) {
         stats[attack]) *
       (1 + (next.damage - base.damage) / damage) *
       (1 + (next.crit - base.crit) / critical)
+    // 2026년 12월 상위권 표본에서 사냥→보스 전환 시 장비만으로 설명되지 않는
+    // 차이를 보수적으로 10%까지만 보정한다. 공식 계수가 아니며 과거 착용 근거가 우선한다.
+    // 제논·비숍·보우마스터에서 반복된 과소 추정에만 적용한다. 아델·히어로 등
+    // 다른 직업은 역으로 오차가 커지거나 근거가 부족했다. 작은 장비 변화에는 적용하지 않는다.
+    const transition =
+      ['제논', '비숍', '보우마스터'].includes(job) &&
+      level >= 290 &&
+      base.farming >= 200 &&
+      next.farming < 40 &&
+      items.length >= Math.max(20, current.length * 0.8) &&
+      ratio >= 1.5
     return Number.isFinite(ratio) && ratio > 0
-      ? Math.round(actual * ratio)
+      ? Math.round(actual * ratio * (transition ? 1.1 : 1))
       : null
   })
 }

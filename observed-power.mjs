@@ -34,7 +34,7 @@ function signature(item) {
 
 // 장비 이름이 하나라도 바뀌면 세트 효과가 달라질 수 있다. 무기·소울·특수 반지의
 // 강화 방식이 다르거나 세 부위 이상 바뀐 경우에도 이전 착용값을 적용하지 않는다.
-function distance(items, worn) {
+export function distance(items, worn) {
   const goal = loadout(items),
     base = loadout(worn)
   if (!goal.size || goal.size !== base.size) return Infinity

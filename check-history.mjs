@@ -164,6 +164,28 @@ assert.equal(
   Math.round(425000 * 1.1 * 1.1),
 )
 
+// 장비가 충분한 사냥→보스 교체에서만 경험 보정이 작동하고 넥슨 원본은 그대로여야 한다.
+const hunting = Array.from({ length: 20 }, (_, i) => ({
+  item_equipment_slot: '장비' + i,
+  potential_option_1: i < 10 ? '아이템 드롭률 +20%' : null,
+}))
+const bossSet = hunting.map((item) => ({
+  ...item,
+  potential_option_1: '공격력 +5',
+}))
+const swap = {
+  preset_no: 1,
+  item_equipment: hunting,
+  item_equipment_preset_2: bossSet,
+  item_equipment_preset_3: hunting,
+}
+assert.deepEqual(
+  compare(specialStats, swap, '제논', 290),
+  [420000, 924000, 420000],
+)
+assert.equal(compare(specialStats, swap, '제논', 289)[1], 840000)
+assert.equal(compare(specialStats, swap, '히어로', 290)[1], 840000)
+
 // 동시 작업 한도, 대기열 한도와 순서를 검사한다. 중복 검색은 대기 슬롯을 소비하지 않는다.
 const order = []
 let unblock
