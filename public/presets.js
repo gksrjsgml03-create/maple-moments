@@ -105,11 +105,18 @@ const presets = (() => {
   }
   function choose(row, requested, fixedId) {
     const values = row.powers || []
-
-    const selected =
-      requested === 'auto' ? fixedId : Number(requested) || row.preset
+    // 모든 프리셋이 같은 사냥 옵션을 공유하거나 번호가 누락돼도 장착 목록(0번)은 유효하다.
+    // 보스 판별 실패와 실제 미착용을 구별하고 수동으로 선택한 빈 번호는 그대로 둔다.
+    const fallback = requested === 'auto' && fixedId == null
+    const selected = fallback
+      ? row.preset
+      : requested === 'auto'
+        ? fixedId
+        : Number(requested) || row.preset
     const actual =
-      requested === '0' || (selected != null && selected === row.preset)
+      fallback ||
+      requested === '0' ||
+      (selected != null && selected === row.preset)
     // 판별 불가 시 사냥 전투력이 보스 전투력처럼 표시되는 것을 막는다.
     const power = actual
       ? row.power
@@ -121,7 +128,8 @@ const presets = (() => {
       originalPower: row.power,
       actual,
       selected,
-      automatic: requested === 'auto',
+      fallback,
+      automatic: requested === 'auto' && !fallback,
       reference: actual || !selected ? null : row.references?.[selected - 1],
       power,
       estimated: !actual && power != null,
@@ -154,7 +162,12 @@ const presets = (() => {
       })
       .reverse()
     return {
-      fixedId: requested === 'auto' ? rows.at(-1)?.selected : fixedId,
+      fixedId:
+        requested === 'auto'
+          ? rows.at(-1)?.fallback
+            ? null
+            : rows.at(-1)?.selected
+          : fixedId,
       rows,
     }
   }

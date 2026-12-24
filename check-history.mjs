@@ -54,6 +54,36 @@ for (const annual of [false, true]) {
     for (const key of ['stats', 'cores', 'conversion']) assert.ok(!(key in row))
   }
 }
+// 한국 자정에 생성한 캐릭터는 UTC로 전날이다. 생성 전 요청·가짜 기록이 없는지 확인한다.
+for (const days of [1, 2, 3, 4, 5, 6]) {
+  const requested = recordDates(false, boundary)
+  const start = requested.at(-days)
+  let calls = 0
+  const lookup = createLookup(
+    async (path, params) => {
+      calls++
+      if (path === 'id') return { ocid: 'new' }
+      assert.ok(!params.date || params.date >= start)
+      if (path === 'character/basic')
+        return {
+          character_level: 10,
+          character_date_create: new Date(
+            start + 'T00:00:00+09:00',
+          ).toISOString(),
+        }
+      return {}
+    },
+    () => null,
+  )
+  const data = await lookup('신규', requested)
+  assert.equal(calls, 1 + 4 * days)
+  assert.equal(data.createdDate, start)
+  assert.equal(data.shortHistory, true)
+  assert.deepEqual(
+    data.records.map((r) => r.date),
+    requested.slice(-days),
+  )
+}
 // 동시 요청은 합치되 새 날짜와 실패한 검색은 다시 요청한다.
 let count = 0,
   now = 0
@@ -106,6 +136,33 @@ assert.deepEqual(compare(stats, equip, '아델', 280), [
   432400,
   Math.round((420000 * 1.1 * 136.5) / 135),
 ])
+
+// 제논은 세 스탯, 데몬어벤져는 HP와 STR을 함께 사용한다. 예비 반지는 세트 수에서 뺀다.
+const specialStats = {
+  final_stat: [
+    ...stats.final_stat,
+    { stat_name: 'LUK', stat_value: 200 },
+    { stat_name: 'HP', stat_value: 40000 },
+  ],
+}
+const options = {
+  ...equip,
+  item_equipment_preset_2: [
+    { potential_option_1: '올스탯 +10%', potential_option_2: '최대 HP +10%' },
+  ],
+  item_equipment_preset_3: [
+    { item_name: '여명의 가디언 엔젤 링' },
+    { item_name: '데이브레이크 펜던트' },
+    { item_name: '에스텔라 이어링', item_equipment_slot: '예비 특수 반지' },
+  ],
+}
+for (const job of ['데몬어벤져', '제논'])
+  assert.equal(compare(specialStats, options, job, 280)[1], 462000)
+// 여명 2세트로 올스탯 10, 공격력 10, 보공 10%가 각각 한 번씩만 적용된다.
+assert.equal(
+  compare(specialStats, options, '아델', 280)[2],
+  Math.round(425000 * 1.1 * 1.1),
+)
 
 // 동시 작업 한도, 대기열 한도와 순서를 검사한다. 중복 검색은 대기 슬롯을 소비하지 않는다.
 const order = []
@@ -214,7 +271,10 @@ const auto = (row) =>
   presets.select({ records: [row], catalogue: [boss, farm] }, 'auto').rows[0]
 assert.equal(auto(today).power, 420000)
 assert.equal(auto(today).reference.date, observed.date)
-assert.equal(auto({ ...today, sets: [[1], [], [1], []] }).power, null)
+// 보스 장비를 식별하지 못한 날도 착용 목록과 실제 수치를 유지하고 기준을 구분한다.
+const fallback = auto({ ...today, sets: [[1], [], [1], []] })
+assert.equal(fallback.power, today.power)
+assert.ok(fallback.actual && fallback.fallback && !fallback.automatic)
 assert.equal(
   auto({ ...today, preset: 1, sets: [[0], [0], [1], []] }).power,
   500000,

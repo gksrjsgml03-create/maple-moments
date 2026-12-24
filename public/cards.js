@@ -86,9 +86,11 @@ const renderCards = (() => {
         r.power != null && prev?.power != null
           ? signed(r.power - prev.power)
           : ''
-      const info = r.selected
-        ? '장비 ' + r.selected + '번' + (r.tracked ? ' · 세팅 추적' : '')
-        : '착용 장비'
+      const info = r.fallback
+        ? '보스 판별 불가 · 실제 착용'
+        : r.selected
+          ? '장비 ' + r.selected + '번' + (r.tracked ? ' · 세팅 추적' : '')
+          : '착용 장비'
       const caption =
         r.power == null
           ? r.automatic
@@ -136,6 +138,7 @@ const renderCards = (() => {
             '</div><strong>전투력 변화 ' +
             total +
             '</strong><small>' +
+            (rows.some((x) => x.fallback) ? '실제 착용 대체 포함 · ' : '') +
             (rows.some((x) => x.estimated) ? '추정 포함 · ' : '') +
             '전투력 기록 ' +
             valid.length +
@@ -160,6 +163,14 @@ const renderCards = (() => {
             '</div>')
       card.querySelector('h2').textContent =
         data.name + (final ? '의 성장 기록' : '')
+      // 하루치만 있으면 같은 날끼리 빼거나 장비를 두 번 표시하지 않는다.
+      if (final && rows.length === 1) {
+        card.querySelector('p').textContent = first.date + ' · 첫 기록'
+        card.querySelector('b').textContent = 'Lv. ' + first.level
+        card.querySelector('.chart').remove()
+        card.querySelector('strong').textContent =
+          '기록이 이틀 이상 쌓이면 변화를 비교해요.'
+      }
       if (!final) {
         displayAvatar(card.querySelector('.portrait'), r.avatar)
         card.querySelector('p').textContent =

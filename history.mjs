@@ -110,6 +110,7 @@ export function createLookup(api, registerAvatar) {
         level: row.level,
         power: row.power,
         selected: row.selected,
+        fallback: row.fallback,
         estimated: row.estimated,
         reference: row.reference,
       }
@@ -118,8 +119,13 @@ export function createLookup(api, registerAvatar) {
     let profile,
       partial = false
     // 최신 기록을 먼저 보여 주고 나머지를 불러온다. 반환 순서는 항상 과거부터다.
-    let completed = 0
+    let completed = 0,
+      createdDate = null,
+      total = dates.length
     for (const date of [...dates].reverse()) {
+      // 넥슨 기본 정보에서 확인한 생성일 전에는 어떤 API도 호출하지 않는다.
+      // 생성일 자체가 없으면 추측하지 않고 기존처럼 기본 정보가 있는 날만 남긴다.
+      if (createdDate && date < createdDate) break
       const live = date === dates.at(-1)
       const params = live ? { ocid: id.ocid } : { ocid: id.ocid, date }
       // 한도에 걸려도 이미 수집한 날짜는 보존한다. 이후 날짜는 DB에 있으면 읽고,
@@ -138,9 +144,24 @@ export function createLookup(api, registerAvatar) {
         return []
       })
       const [b, s, equipment, android] = day
+      if (!createdDate && b?.character_date_create) {
+        // 날짜만 제공되면 한국 달력의 해당 날짜, 시간대가 있으면 한국 시각으로 변환한다.
+        const raw = b.character_date_create
+        const time = Date.parse(raw)
+        if (Number.isFinite(time)) {
+          const start =
+            raw.length === 10
+              ? raw
+              : new Date(time + 9 * 3600000).toISOString().slice(0, 10)
+          if (start <= date) {
+            createdDate = start
+            total = dates.filter((d) => d >= start).length
+          }
+        }
+      }
       completed++
       if (!b?.character_level || (partial && (!s || !equipment))) {
-        publish({ completed, total: dates.length })
+        publish({ completed, total })
         continue
       }
       profile ??= b
@@ -187,6 +208,7 @@ export function createLookup(api, registerAvatar) {
           const day = new Date(Date.parse(date) - offset * 86400000)
             .toISOString()
             .slice(0, 10)
+          if (createdDate && day < createdDate) break
           const past = { ocid: id.ocid, date: day }
           const [basic, stats, gear] = await Promise.all(
             ['basic', 'stat', 'item-equipment'].map((p) =>
@@ -207,7 +229,7 @@ export function createLookup(api, registerAvatar) {
       }
       publish({
         completed,
-        total: dates.length,
+        total,
         preview: preview(latest),
       })
     }
@@ -222,7 +244,9 @@ export function createLookup(api, registerAvatar) {
       catalogue,
       partial,
       latestMissing: !records.at(-1).live,
-      requestedCount: dates.length,
+      requestedCount: total,
+      createdDate,
+      shortHistory: total < dates.length,
       name,
       world: profile.world_name,
       job: profile.character_class,

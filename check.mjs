@@ -273,6 +273,18 @@ try {
   await p.click('#inventory .dismiss')
   await shot('phone')
   console.log('PASS  입체 카드, 장비 옵션 및 모바일 목록')
+  // 신규 캐릭터 결산에서 같은 장비를 두 번 비교하거나 가짜 변화량을 그리지 않는다.
+  await p.evaluate(() => {
+    const row = current.records.at(-1)
+    render(
+      { ...current, records: [row], shortHistory: true, createdDate: row.date },
+      1,
+    )
+  })
+  await p.waitForSelector('#inventory .gearPanel', { state: 'attached' })
+  assert.equal(await p.locator('#inventory .gearPanel').count(), 1)
+  assert.match(await p.textContent('article:last-child'), /첫 기록/)
+  assert.equal(await p.locator('.chart').count(), 0)
   await p.click('#home')
   await p.fill('input', '')
   await shot('start')

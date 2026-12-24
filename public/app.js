@@ -56,9 +56,9 @@ async function start(period, requestedName = name) {
             ' · ' +
             r.date +
             (r.power != null
-              ? '\n보스 ' +
-                r.selected +
-                '번 · ' +
+              ? (r.fallback
+                  ? '\n실제 착용 · '
+                  : '\n보스 ' + r.selected + '번 · ') +
                 (r.reference
                   ? r.reference.date.slice(5) + ' 착용 기반 추정'
                   : r.estimated
@@ -99,7 +99,13 @@ async function start(period, requestedName = name) {
             '개 기록만 표시해요.'
         : data.latestMissing
           ? '오늘 기록을 받지 못해 과거 기록만 표시해요.'
-          : '',
+          : data.shortHistory
+            ? '캐릭터 생성일 ' +
+              data.createdDate +
+              '부터 ' +
+              data.records.length +
+              '개 기록을 표시해요.'
+            : '',
     )
   } catch (e) {
     if (id === request) notice(e.message)
@@ -153,11 +159,13 @@ function render(data, index = 0) {
   const selection = presets.select(data, preset.value)
   rows = selection.rows
   last = rows.length
-  preset.options[0].textContent = rows.some((row) => row.tracked)
-    ? '보스 · 세팅 추적'
-    : selection.fixedId
-      ? '보스 자동 · ' + selection.fixedId + '번'
-      : '보스 판별 불가'
+  preset.options[0].textContent = rows.at(-1)?.fallback
+    ? '자동 · 실제 착용'
+    : rows.some((row) => row.tracked)
+      ? '보스 · 세팅 추적'
+      : selection.fixedId
+        ? '보스 자동 · ' + selection.fixedId + '번'
+        : '자동 · 실제 착용'
   document
     .querySelectorAll('[data-mode]')
     .forEach((b) => b.classList.toggle('active', b.dataset.mode === mode))
@@ -204,6 +212,9 @@ function go(n, immediate = false) {
   if (current.partial)
     $('#hint').textContent =
       '일부 기록 · ' + (dest === last ? '결산' : dest + 1 + ' / ' + last)
+  else if (current.shortHistory)
+    $('#hint').textContent =
+      '생성일 이후 · ' + (dest === last ? '결산' : dest + 1 + ' / ' + last)
   $('#prev').disabled = !dest
 }
 $('#next').onclick = () => go(dest === last ? 0 : dest + 1)

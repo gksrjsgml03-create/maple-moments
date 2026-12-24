@@ -2,18 +2,61 @@
  * 전투력 비교기. 같은 날의 실제 전투력을 기준값으로 유지한다.
  * 공식 가이드 https://maplestory.nexon.com/Guide/N23GameInformation/Articles/390
  * 미착용 프리셋은 서버가 전투력을 제공하지 않으므로 아래 비율을 이용한 추정이다.
- * 링크, 유니온, 스킬, 최종 데미지, 세트 효과는 고정한다. 특히 세트 또는 무기가
+ * 링크, 유니온, 스킬, 최종 데미지, 칠흑·여명 외 세트 효과는 고정한다. 특히 무기가
  * 바뀌거나 조건부 잠재가 발동하면 실제 게임과 차이가 커질 수 있다.
  */
 const axes = ['STR', 'DEX', 'INT', 'LUK', 'HP', '공격력', '마력']
 const number = (x) => Number(String(x ?? 0).replaceAll(',', '')) || 0
 
+// 넥슨 character/set-effect의 set_option_full 단계별 증가량을 누적한다.
+// 미착용 프리셋에는 세트 응답이 없어 장비 이름으로 계산한다. 럭키 아이템은 추측하지 않는다.
+// 같은 종류의 마도서·엠블렘은 하나로 세고 예비 반지는 제외한다.
+function accessories(items) {
+  const names = new Set(
+    items
+      .filter((i) => i.item_equipment_slot !== '예비 특수 반지')
+      .map((i) =>
+        i.item_name
+          ?.split(' : ')[0]
+          .replace(/^저주받은 [적녹청황]의 마도서$/, '마도서'),
+      ),
+  )
+  const count = (list) => list.filter((n) => names.has(n)).length
+  const dark = count([
+    '루즈 컨트롤 머신 마크',
+    '마력이 깃든 안대',
+    '몽환의 벨트',
+    '거대한 공포',
+    '고통의 근원',
+    '커맨더 포스 이어링',
+    '창세의 뱃지',
+    '미트라의 분노',
+    '마도서',
+    '컴플리트 언더컨트롤',
+  ])
+  const dawn = count([
+    '여명의 가디언 엔젤 링',
+    '트와일라이트 마크',
+    '에스텔라 이어링',
+    '데이브레이크 펜던트',
+  ])
+  // 올스탯과 공·마는 같은 수치이며 HP는 그 25배다. 보공·크뎀은 %포인트 단위다.
+  return {
+    points:
+      [0, 0, 10, 20, 35, 50, 65, 80, 95, 110, 130][dark] +
+      10 * Math.max(0, dawn - 1),
+    damage:
+      10 * ([2, 5, 8, 10].filter((n) => dark >= n).length + Number(dawn >= 2)),
+    crit: 5 * [4, 7, 9].filter((n) => dark >= n).length,
+  }
+}
+
 // 토드/스타포스/추가옵션 등이 합산된 total만 읽는다. base를 또 더하면 중복된다.
 function gear(items, level) {
   const flat = Object.fromEntries(axes.map((k) => [k, 0]))
   const rate = { ...flat }
-  let damage = 0,
-    crit = 0
+  let { points, damage, crit } = accessories(items)
+  for (const k of axes) flat[k] = points * (k === 'HP' ? 25 : 1)
   for (const item of items) {
     // 예비 반지는 장착 중인 반지와 동시에 효과를 주지 않는다.
     if (item.item_equipment_slot === '예비 특수 반지') continue
@@ -140,10 +183,12 @@ export function compare(statsResponse, equipment, job, level) {
       const value = stats[k] || 0
       const multiplier = 1 + base.rate[k] / 100
       const ap = stats['AP 배분 ' + k]
-      const raw =
-        ap > 0
-          ? Math.min(value / multiplier, ap + base.flat[k])
-          : value / multiplier
+      // AP+장비만 쓰면 장비 밖의 고정 수치를 모두 제외해 올스탯 잠재를 과소평가한다.
+      // 네 기본 스탯은 AP+장비와 최종값 역산치 사이의 중간값으로 추정한다.
+      // 심볼·스킬의 실제 기여분은 알 수 없다. 표시 상한에 닿는 HP는 기존 보수값을 유지한다.
+      const upper = value / multiplier
+      const lower = ap > 0 ? Math.min(upper, ap + base.flat[k]) : upper
+      const raw = axes.slice(0, 4).includes(k) ? (upper + lower) / 2 : lower
       const flatDelta = next.flat[k] - base.flat[k]
       const rateDelta = (next.rate[k] - base.rate[k]) / 100
       adjusted[k] = Math.max(

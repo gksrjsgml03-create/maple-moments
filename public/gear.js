@@ -360,6 +360,8 @@ const gearUI = (() => {
   }
   // 전달받은 장비 사전과 선택된 날짜만 사용한다. 검색 결과 전체를 참조하지 않는다.
   function update({ row, catalogue, first, last, previous }) {
+    // 오늘 처음 생성한 캐릭터의 결산은 단일 장비창으로 연결한다.
+    if (!row && first === last) row = first
     const compare = !row
     toggle.textContent = compare ? '장비 비교' : '장비 보기'
     panels.replaceChildren()
