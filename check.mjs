@@ -94,7 +94,8 @@ try {
     data.records[1].powers = [201, 200, null]
     return [same, missing, presets.fixedPreset(data)]
   })
-  assert.deepEqual(ids, [2, 2, 1])
+  // 사냥 잠재가 20%p 많은 1번은 전투력 추정이 살짝 높더라도 배제한다.
+  assert.deepEqual(ids, [2, 2, 2])
   // 같은 이름의 반지라도 잠재가 다른 두 장비가 서로 다른 번호로 옮겨간 사례다.
   // 수동 번호는 항상 유지하며 자동 모드만 보스 세팅을 따라간다.
   const moved = await p.evaluate(() => {
@@ -210,7 +211,8 @@ try {
   )
   // 변경 없는 날은 강조 없이 한 장, 마지막 무기 강화는 두 장으로 표시한다.
   assert.equal(await p.locator('#gearDock .dailyChange').count(), 0)
-  await p.click('#timeline button:nth-last-child(2)')
+  await p.click('#today')
+  assert.match(await p.innerText('#hint'), /7 \/ 7/)
   await p.click('#gearDock .dailyChange[data-slot="무기"]')
   assert.equal(await p.locator('#stats .gearColumn').count(), 2)
   assert.match(

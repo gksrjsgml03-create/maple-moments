@@ -417,6 +417,27 @@ meter::-webkit-meter-bar {
 meter::-webkit-meter-optimum-value {
   background: #b2d930;
 }
+/* 좁은 화면에서도 날짜 이동과 장비 버튼을 한 줄에 두기 위해 필터 간격을 여기서 조절한다. */
+#today {
+  color: #ffdc97;
+  font-size: 13px;
+  background: var(--panel);
+  border: 1px solid #deaa56;
+  border-radius: 7px;
+  padding: 5px 8px;
+  margin-left: 4px;
+}
+#today:disabled {
+  display: none;
+}
+@media (max-width: 480px) {
+  #filter label {
+    font-size: 0;
+  }
+  #filter select {
+    font-size: 12px;
+  }
+}
 #filter {
   position: fixed;
   top: calc(4vh + 52px);

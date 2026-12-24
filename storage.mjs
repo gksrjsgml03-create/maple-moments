@@ -78,7 +78,8 @@ export async function openStore({ url = process.env.DATABASE_URL, file } = {}) {
 }
 
 // 날짜·캐릭터·API별로 요청을 합쳐 주간/연간 검색의 겹치는 날짜까지 공유한다.
-// 닉네임 매핑은 15분, 어제까지 확정된 날짜별 기록은 24시간만 재사용한다.
+// 닉네임 매핑은 15분, 과거 기록은 24시간 보관한다. 날짜가 없는 최신 조회는
+// 서버 검색 캐시에서만 잠시 합쳐 일자별 DB에 어제의 값이 남지 않게 한다.
 export function cachedApi(api, store) {
   const pending = new Map()
   let warned = false
@@ -94,13 +95,14 @@ export function cachedApi(api, store) {
       .update(JSON.stringify(['v1', path, params]))
       .digest('hex')
   function request(path, params) {
+    const live = path.startsWith('character/') && !params.date
     const id = key(path, params)
     if (pending.has(id)) return pending.get(id)
     const task = (async () => {
-      const hit = await store?.get(id).catch(warn)
+      const hit = !live && (await store?.get(id).catch(warn))
       if (hit) return hit
       const data = await api(path, params)
-      if (data)
+      if (data && !live)
         await store
           ?.put(id, data, path === 'id' ? 900000 : 86400000)
           .catch(warn)

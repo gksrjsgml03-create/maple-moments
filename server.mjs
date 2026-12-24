@@ -33,6 +33,8 @@ if (process.env.CACHE_MODE !== 'memory') {
 }
 const search = cacheSearch(
   createLookup(cachedApi(createNexonClient(key), store), registerAvatar),
+  // 최신 상태가 과거 날짜와 함께 15분씩 고정되지 않게 한다.
+  { ttl: 30000 },
 )
 const files = {
   '/search.js': 'search.js',

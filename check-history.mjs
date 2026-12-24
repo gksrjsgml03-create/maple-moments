@@ -8,19 +8,24 @@ import { unlink, mkdir } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { readPower, compare } from './power.mjs'
+import { refinePower } from './observed-power.mjs'
+import presets from './public/presets.js'
 
 const boundary = Date.parse('2024-04-01T02:00:00+09:00')
-assert.equal(recordDates(false, boundary - 1).at(-1), '2024-03-30')
-assert.equal(recordDates(true, boundary).at(-2), '2024-02-29')
-assert.equal(recordDates(false, boundary).at(-1), '2024-03-31')
+// 한국 시간 2시 전에는 어제가 제외되어도 오늘이 마지막이어야 한다.
+assert.equal(recordDates(false, boundary - 1).at(-2), '2024-03-30')
+assert.equal(recordDates(true, boundary - 86400000).at(-2), '2024-02-29')
+assert.equal(recordDates(false, boundary).at(-2), '2024-03-31')
+assert.equal(recordDates(false, boundary).at(-1), '2024-04-01')
 const missing = { final_stat: [{ stat_name: '전투력', stat_value: '' }] }
 assert.equal(readPower(missing), null)
 assert.deepEqual(compare(missing, { preset_no: 1 }, '아델'), [null, null, null])
 for (const annual of [false, true]) {
   let calls = 0
   const lookup = createLookup(
-    async (path) => {
+    async (path, params) => {
       calls++
+      if (path !== 'id') assert.equal('date' in params, calls > 5)
       switch (path) {
         case 'id':
           return { ocid: 'test' }
@@ -167,3 +172,51 @@ await assert.rejects(limited('id', {}), (e) => e.reason === 'limit')
 assert.equal(attempts, 2)
 assert.equal(time, 2000)
 console.log('PASS  한도 초과 시 재시도와 공통 대기')
+
+// 사냥용 전투력이 높게 추정되어도 드롭 두 줄뿐인 세팅은 자동으로 채택하지 않는다.
+// 어제 보스 장비를 직접 착용한 값은 근거 날짜를 남긴 추정으로만 사용한다.
+const boss = {
+  item_name: '반지',
+  item_equipment_slot: '반지1',
+  potential_option_1: 'STR +12%',
+}
+const farm = {
+  ...boss,
+  potential_option_1: '아이템 드롭률 +20%',
+  potential_option_2: '메소 획득량 +20%',
+}
+const today = {
+  job: '아델',
+  level: 280,
+  date: '2026-12-24',
+  preset: 2,
+  power: 500000,
+  powers: [310000, 500000, null],
+  sets: [[1], [0], [1], []],
+}
+const gear = { item_equipment_preset_1: [boss], item_equipment: [farm] }
+const observed = {
+  job: today.job,
+  level: 280,
+  date: '2026-12-23',
+  stats,
+  worn: [boss],
+}
+refinePower(today, gear, [
+  { ...observed, date: '2026-12-25' },
+  { ...observed, date: '2026-12-17' },
+  { ...observed, level: 279 },
+])
+assert.equal(today.powers[0], 310000)
+refinePower(today, gear, [observed])
+assert.deepEqual(today.powers, [420000, 500000, null])
+const auto = (row) =>
+  presets.select({ records: [row], catalogue: [boss, farm] }, 'auto').rows[0]
+assert.equal(auto(today).power, 420000)
+assert.equal(auto(today).reference.date, observed.date)
+assert.equal(auto({ ...today, sets: [[1], [], [1], []] }).power, null)
+assert.equal(
+  auto({ ...today, preset: 1, sets: [[0], [0], [1], []] }).power,
+  500000,
+)
+console.log('PASS  보스 판별, 과거 착용 근거, 사냥 전용 및 실제 착용 우선')

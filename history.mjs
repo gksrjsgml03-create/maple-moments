@@ -1,11 +1,14 @@
 // 넥슨의 날짜별 응답을 카드용 기록으로 조립한다. 통신과 이미지 등록은 호출자가 주입한다.
 import { compare, readPower } from './power.mjs'
 import { ServiceError } from './service-error.mjs'
+import { refinePower } from './observed-power.mjs'
+import presets from './public/presets.js'
 
 // 테스트에서는 시각을 밀리초 단위로 지정해 월말과 한국 시간 경계를 확인한다.
 export function recordDates(annual, now = Date.now()) {
-  // 전일 데이터가 한국 시간 02시에 열리므로 UTC+9에서 두 시간을 뺀다.
-  const end = new Date(now + 7 * 3600000 - 86400000)
+  // 마지막 칸은 한국 시간 오늘이다. 오전 2시 전에는 미공개인 어제를
+  // 건너뛰고 7개를 유지한다. 오늘은 날짜를 지정하지 않고 최신 API를 호출한다.
+  const end = new Date(now + 9 * 3600000)
   // 월말 31일을 2월로 옮길 때 3월로 넘어가지 않도록 마지막 날짜에 맞춘다.
   return Array.from({ length: annual ? 13 : 7 }, (_, i) => {
     const d = new Date(end)
@@ -20,7 +23,10 @@ export function recordDates(annual, now = Date.now()) {
           ).getUTCDate(),
         ),
       )
-    } else d.setUTCDate(end.getUTCDate() + i - 6)
+    } else
+      d.setUTCDate(
+        end.getUTCDate() + i - 6 - (i < 6 && end.getUTCHours() < 2 ? 1 : 0),
+      )
     return d.toISOString().slice(0, 10)
   })
 }
@@ -93,24 +99,39 @@ export function createLookup(api, registerAvatar) {
       )
 
     const records = []
+    // 원본 장비와 스탯은 서버에서만 사용하고 브라우저에는 근거 날짜와 결과만 전송한다.
+    const equipmentByDay = new Map()
+    const preview = (latest) => {
+      const row = presets.select({ catalogue, records: [latest] }, 'auto')
+        .rows[0]
+      return {
+        name,
+        date: row.date,
+        level: row.level,
+        power: row.power,
+        selected: row.selected,
+        estimated: row.estimated,
+        reference: row.reference,
+      }
+    }
     const { catalogue, pack } = createCatalogue()
     let profile,
       partial = false
     // 최신 기록을 먼저 보여 주고 나머지를 불러온다. 반환 순서는 항상 과거부터다.
     let completed = 0
     for (const date of [...dates].reverse()) {
+      const live = date === dates.at(-1)
+      const params = live ? { ocid: id.ocid } : { ocid: id.ocid, date }
       // 한도에 걸려도 이미 수집한 날짜는 보존한다. 이후 날짜는 DB에 있으면 읽고,
       // 이번 검색에서 추가 네트워크 요청은 하지 않는다.
       const read = partial ? api.cached : api
       if (!read) break
       const day = await Promise.all([
         ...['basic', 'stat', 'item-equipment'].map((p) =>
-          read('character/' + p, { ocid: id.ocid, date }),
+          read('character/' + p, params),
         ),
         // 안드로이드 프리셋은 일반 장비 번호와 별개다. 그날의 실제 동행 정보를 쓴다.
-        read('character/android-equipment', { ocid: id.ocid, date }).catch(
-          () => null,
-        ),
+        read('character/android-equipment', params).catch(() => null),
       ]).catch((error) => {
         if (error.reason !== 'limit') throw error
         partial = true
@@ -126,8 +147,20 @@ export function createLookup(api, registerAvatar) {
 
       const power = readPower(s)
       const extra = accessories(equipment?.title, android)
+      equipmentByDay.set(date, equipment)
+      const ref = {
+        date,
+        job: b.character_class,
+        level: b.character_level,
+        stats: s,
+        worn: equipment?.item_equipment,
+      }
+      // 이전에 직접 착용한 장비가 나타나면 그보다 나중 날짜의 미착용 값만 보정한다.
+      for (const later of records)
+        refinePower(later, equipmentByDay.get(later.date), [ref])
       records.unshift({
         date,
+        live,
         accessories: pack(extra),
         androidAvailable: !!android,
         sets: [0, 1, 2, 3].map((n) =>
@@ -146,13 +179,36 @@ export function createLookup(api, registerAvatar) {
         exp: b.character_exp_rate,
         power,
       })
+      const latest = records.at(-1)
+      // 주간에서 확인한 착용 근거를 연간 화면과 첫 미리보기에도 재사용한다.
+      // 이 경로는 DB만 읽으며 장비가 같은 캐릭터의 최근 6일 기록으로 한정한다.
+      if (live && api.cached && equipment) {
+        for (let offset = 1; offset <= 6; offset++) {
+          const day = new Date(Date.parse(date) - offset * 86400000)
+            .toISOString()
+            .slice(0, 10)
+          const past = { ocid: id.ocid, date: day }
+          const [basic, stats, gear] = await Promise.all(
+            ['basic', 'stat', 'item-equipment'].map((p) =>
+              api.cached('character/' + p, past),
+            ),
+          )
+          if (basic && stats && gear)
+            refinePower(latest, equipment, [
+              {
+                date: day,
+                job: basic.character_class,
+                level: basic.character_level,
+                stats,
+                worn: gear.item_equipment,
+              },
+            ])
+        }
+      }
       publish({
         completed,
         total: dates.length,
-        preview:
-          records.length === 1
-            ? { name, date, level: b.character_level, power }
-            : undefined,
+        preview: preview(latest),
       })
     }
     if (partial && !records.length)
@@ -165,6 +221,7 @@ export function createLookup(api, registerAvatar) {
     return {
       catalogue,
       partial,
+      latestMissing: !records.at(-1).live,
       requestedCount: dates.length,
       name,
       world: profile.world_name,

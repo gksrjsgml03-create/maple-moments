@@ -72,7 +72,7 @@ function example(slot, index, row) {
 export function sample(mode) {
   const annual = mode === 'year'
   const records = Array.from({ length: annual ? 13 : 7 }, (_, i) => {
-    const date = new Date(Date.now() + 7 * 3600000 - 86400000)
+    const date = new Date(Date.now() + 9 * 3600000)
     if (annual) {
       date.setUTCDate(Math.min(28, date.getUTCDate()))
       date.setUTCMonth(date.getUTCMonth() + i - 12)
@@ -80,6 +80,7 @@ export function sample(mode) {
     const xp = annual ? 265.24 + 1.56 * i : 283.32 + i * 0.106
     return {
       preset: i % 3 === 1 ? 2 : 1,
+      live: i === (annual ? 12 : 6),
       date: date.toISOString().slice(0, 10),
       level: Math.floor(xp),
       exp: ((xp % 1) * 100).toFixed(2),

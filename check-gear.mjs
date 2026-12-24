@@ -15,7 +15,8 @@ globalThis.fetch = async (input, init) => {
   if (url.pathname.endsWith('/character/stat') && res.ok) {
     const data = await res.clone().json()
     byDate.set(
-      url.searchParams.get('date'),
+      url.searchParams.get('date') ??
+        new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10),
       Number(data.final_stat.find((x) => x.stat_name === '전투력').stat_value),
     )
   }
@@ -33,7 +34,7 @@ try {
   await page.waitForSelector('article:first-child .portrait canvas')
   // 기본 화면의 고정 번호와 두 가지 추가 아이콘부터 점검한다.
   const chosen = await page.locator('#preset option:checked').innerText()
-  assert.match(chosen, /번 고정|세팅 추적/)
+  assert.match(chosen, /보스 자동|세팅 추적/)
   console.log(chosen)
   for (const slot of ['칭호', '안드로이드']) {
     await page.waitForSelector('#gearDock [data-slot="' + slot + '"] img', {
@@ -49,7 +50,10 @@ try {
     .locator('article:not(:last-child)')
     .evaluateAll((nodes) =>
       nodes.map((n) => ({
-        day: n.querySelector('small').textContent.replaceAll(' . ', '-'),
+        day: n
+          .querySelector('small')
+          .textContent.replace('오늘 · ', '')
+          .replaceAll(' . ', '-'),
         power: n.querySelector('.power b').textContent,
       })),
     )

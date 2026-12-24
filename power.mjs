@@ -75,15 +75,18 @@ function factors(stats, job) {
     keys.some((k) => stats['AP 배분 ' + k] > 0)
   const score = (k) => (hasAP ? stats['AP 배분 ' + k] : stats[k]) ?? 0
   const main = keys.sort((a, b) => score(b) - score(a))[0]
-  const attack = main === 'INT' ? '마력' : '공격력'
+  const attack =
+    main === 'INT' && !['제논', '데몬어벤져'].includes(job) ? '마력' : '공격력'
   function weighted(s) {
     if (job === '제논') return (s.STR + s.DEX + s.LUK) * 4
-    if (job === '데몬어벤져') return s.HP / 3.5 + s.STR
+    // 심볼 HP를 분리할 수 없을 때의 근삿값. 이 계수는 넥슨 공식 수치가 아니다.
+    // https://maple.dwjeong.com/encyclopedia/combat-power
+    if (job === '데몬어벤져') return s.HP * 0.175 + s.STR
     const sub = { STR: 'DEX', DEX: 'STR', INT: 'LUK', LUK: 'DEX' }[main]
     return (
       4 * s[main] +
       s[sub] +
-      (/듀얼블레이드|섀도어|카데나/.test(job) ? s.STR : 0)
+      (/듀얼블레이드|듀얼블레이더|섀도어|카데나/.test(job) ? s.STR : 0)
     )
   }
   return { weighted, attack }

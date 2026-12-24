@@ -46,7 +46,7 @@ async function start(period, requestedName = name) {
         if (id !== request) return
         if (event.waiting)
           return notice('검색 대기 중 · 대기 순서 ' + event.waiting + '번째', 0)
-        // 선택 프리셋은 전체 조회 뒤에 결정한다. 미리보기는 실제 착용값임을 표시한다.
+        // 미리보기에서도 사냥 장비를 배제한다. 과거 실측값을 찾으면 근거 날짜를 갱신한다.
         const r = event.preview
         if (r)
           preview =
@@ -56,8 +56,17 @@ async function start(period, requestedName = name) {
             ' · ' +
             r.date +
             (r.power != null
-              ? '\n실제 착용 전투력 ' + r.power.toLocaleString('ko-KR')
-              : '') +
+              ? '\n보스 ' +
+                r.selected +
+                '번 · ' +
+                (r.reference
+                  ? r.reference.date.slice(5) + ' 착용 기반 추정'
+                  : r.estimated
+                    ? '장비 추정'
+                    : '넥슨 원본') +
+                '\n' +
+                r.power.toLocaleString('ko-KR')
+              : '\n보스 세팅 확인 불가') +
             '\n'
         notice(
           preview +
@@ -88,7 +97,9 @@ async function start(period, requestedName = name) {
             '개 중 ' +
             data.records.length +
             '개 기록만 표시해요.'
-        : '',
+        : data.latestMissing
+          ? '오늘 기록을 받지 못해 과거 기록만 표시해요.'
+          : '',
     )
   } catch (e) {
     if (id === request) notice(e.message)
@@ -143,15 +154,17 @@ function render(data, index = 0) {
   rows = selection.rows
   last = rows.length
   preset.options[0].textContent = rows.some((row) => row.tracked)
-    ? '자동 · 세팅 추적'
+    ? '보스 · 세팅 추적'
     : selection.fixedId
-      ? '자동 · ' + selection.fixedId + '번 고정'
-      : '자동 · 기록 없음'
+      ? '보스 자동 · ' + selection.fixedId + '번'
+      : '보스 판별 불가'
   document
     .querySelectorAll('[data-mode]')
     .forEach((b) => b.classList.toggle('active', b.dataset.mode === mode))
 
   renderCards({ data, rows, stage, timeline, onSelect: go })
+  // 처음부터 보는 흐름을 유지하면서 마지막 일자 카드로 바로 이동할 수 있다.
+  $('#today').disabled = !rows.at(-1)?.live
   if (!active) $('#sound').before(searchForm)
   searchInput.placeholder = '닉네임 검색'
   if (loading) searchInput.value = ''
@@ -194,6 +207,7 @@ function go(n, immediate = false) {
   $('#prev').disabled = !dest
 }
 $('#next').onclick = () => go(dest === last ? 0 : dest + 1)
+$('#today').onclick = () => go(last - 1, true)
 $('#prev').onclick = () => go(dest - 1)
 // 터치패드의 짧은 연속 신호를 한 장 이동으로 묶는다.
 let wheel = 0,

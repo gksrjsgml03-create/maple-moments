@@ -81,7 +81,7 @@ const renderCards = (() => {
         ? data.partial
           ? '일부 기록 결산'
           : '성장 결산'
-        : r.date.replaceAll('-', ' . ')
+        : (r.live ? '오늘 · ' : '') + r.date.replaceAll('-', ' . ')
       const diff =
         r.power != null && prev?.power != null
           ? signed(r.power - prev.power)
@@ -91,11 +91,16 @@ const renderCards = (() => {
         : '착용 장비'
       const caption =
         r.power == null
-          ? '비교할 장비 정보 없음'
+          ? r.automatic
+            ? '보스 세팅 확인 불가 · 프리셋을 직접 선택하세요'
+            : '비교할 장비 정보 없음'
           : info +
             ' · ' +
             (r.estimated
-              ? '추정 · 넥슨 ' + fmt(r.originalPower)
+              ? '추정 · ' +
+                (r.reference
+                  ? r.reference.date.slice(5) + ' 착용 기반'
+                  : '장비 옵션 기준')
               : '넥슨 원본') +
             (diff
               ? ' <span class="powerDelta">이전 대비 ' + diff + '</span>'
@@ -144,6 +149,7 @@ const renderCards = (() => {
             '</span><meter min="0" max="100" value="' +
             Number(r.exp) +
             '"></meter></div><div class="power"><span>' +
+            (r.automatic ? '보스 ' : '') +
             (r.estimated ? '예상 전투력' : '전투력') +
             '</span><b>' +
             fmt(r.power) +
