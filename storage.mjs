@@ -65,9 +65,28 @@ export async function openStore({ url = process.env.DATABASE_URL, file } = {}) {
   let writes = 0
   return {
     ...ops,
+    // 카드 날짜보다 과거인 보스 기록만 읽는다. 미래 장비로 과거를 판별하지 않는다.
+    async priorBoss(ocid, day, accept = () => true) {
+      const start = new Date(Date.parse(day) - lifetime)
+        .toISOString()
+        .slice(0, 10)
+      // 구버전에서 보스로 분류했던 세팅이 기준을 통과하지 못하면 그 전 기록도 확인한다.
+      let before = day
+      while (before > start) {
+        const row = await execute(
+          "SELECT day,gear FROM moments_daily_power WHERE character_key=$1 AND kind='boss' AND day<$2 AND day>=$3 AND expires>$4 ORDER BY day DESC LIMIT 1",
+          [identity(ocid), before, start, Date.now()],
+        )
+        if (!row) break
+        const record = JSON.parse((await expand(row.gear)).toString())
+        if (accept(record)) return { ...record, date: row.day }
+        before = row.day
+      }
+      return null
+    },
     // 종류별 최고 전투력과 그 시점의 장비를 한 번에 교체한다. 동시에 낮은 값이
     // 뒤늦게 도착해도 DB에서 직접 비교하므로 기존 최고값을 덮어쓰지 않는다.
-    async dailyPower(ocid, day, kind, sample) {
+    async dailyPower(ocid, day, kind, sample, accept) {
       const key = [identity(ocid), day, kind]
       if (sample && Number.isSafeInteger(sample.power) && sample.power >= 0) {
         const bytes = await compress(JSON.stringify(sample))
@@ -79,11 +98,39 @@ export async function openStore({ url = process.env.DATABASE_URL, file } = {}) {
           [...key, sample.power, bytes, Date.now() + lifetime, Date.now()],
         )
       }
-      const row = await execute(
-        'SELECT gear FROM moments_daily_power WHERE character_key=$1 AND day=$2 AND kind=$3 AND expires>$4',
-        [...key, Date.now()],
+      const readRecord = () =>
+        execute(
+          'SELECT gear FROM moments_daily_power WHERE character_key=$1 AND day=$2 AND kind=$3 AND expires>$4',
+          [...key, Date.now()],
+        )
+      const row = await readRecord()
+      if (!row) return null
+      const found = JSON.parse((await expand(row.gear)).toString())
+      if (
+        !sample ||
+        !accept ||
+        accept(found) ||
+        kind !== 'boss' ||
+        !Number.isSafeInteger(sample.power) ||
+        sample.power < 0
       )
-      return row ? JSON.parse((await expand(row.gear)).toString()) : null
+        return found
+      // 구버전 오판이 더 높은 경우에도 새 보스 기록을 저장한다. 읽은 장비가 그대로일 때만
+      // 교체해 동시 요청의 새 최고값을 보호한다. 전체 최고 원본은 별도 행에서 유지한다.
+      await execute(
+        'UPDATE moments_daily_power SET power=$1,gear=$2,expires=$3 WHERE character_key=$4 AND day=$5 AND kind=$6 AND gear=$7',
+        [
+          sample.power,
+          await compress(JSON.stringify(sample)),
+          Date.now() + lifetime,
+          ...key,
+          row.gear,
+        ],
+      )
+      const updated = await readRecord()
+      return updated
+        ? JSON.parse((await expand(updated.gear)).toString())
+        : null
     },
     async get(id) {
       const row = await execute(

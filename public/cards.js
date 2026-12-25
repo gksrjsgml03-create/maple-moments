@@ -86,43 +86,40 @@ const renderCards = (() => {
         r.power != null && prev?.power != null
           ? signed(r.power - prev.power)
           : ''
-      const info = r.source
-        ? (r.source === 'boss' ? '보스 착용 최고' : '일일 최고') +
-          (r.selected ? ' · ' + r.selected + '번' : '')
-        : r.fallback
-          ? '보스 판별 불가 · 실제 착용'
-          : r.selected
-            ? '장비 ' + r.selected + '번' + (r.tracked ? ' · 세팅 추적' : '')
-            : '착용 장비'
-      const caption =
-        r.power == null
-          ? r.automatic
-            ? '보스 세팅 확인 불가 · 프리셋을 직접 선택하세요'
-            : '비교할 장비 정보 없음'
-          : info +
+      // 용도는 장비로 추론한 분류이고 수치는 항상 넥슨 원본이다.
+      const roleName = (role) =>
+        ({ boss: '보스', hunt: '사냥' })[role] || '판별 불가'
+      const info =
+        r.source === 'boss'
+          ? '보스 착용 최고'
+          : (r.source === 'all' ? '일일 최고' : '실제 착용') +
             ' · ' +
-            (r.estimated
-              ? '추정 · ' +
-                (r.reference
-                  ? r.reference.date.slice(5) + ' 착용 기반'
-                  : '장비 옵션 기준')
-              : '넥슨 원본') +
-            (diff
-              ? ' <span class="powerDelta">이전 대비 ' + diff + '</span>'
-              : '')
-      // 비교표의 ≈ 기호는 실제로 착용하지 않은 장비의 계산값을 뜻한다.
-      const comparison = (r.powers || [])
-        .map(
-          (v, j) =>
-            '<span class="' +
-            (r.selected === j + 1 ? 'winner' : '') +
-            '">' +
-            (j + 1) +
-            '번 ' +
-            (v == null ? '—' : (r.preset === j + 1 ? '' : '≈ ') + fmt(v)) +
-            '</span>',
-        )
-        .join('')
+            roleName(r.role)
+      const caption = !r.actual
+        ? '미착용 · 전투력 미제공'
+        : info +
+          (r.selected ? ' ' + r.selected + '번' : '') +
+          (r.power == null ? ' · 기록 없음' : ' · 넥슨 원본') +
+          (diff
+            ? ' <span class="powerDelta">이전 대비 ' + diff + '</span>'
+            : '')
+      // 최고 기록의 다른 프리셋은 같은 시점의 목록이 아니므로 나란히 표시하지 않는다.
+      const comparison = r.source
+        ? '<span class="winner">당시 착용 장비</span>'
+        : [1, 2, 3]
+            .map(
+              (n) =>
+                '<span class="' +
+                (r.selected === n ? 'winner' : '') +
+                '">' +
+                n +
+                '번 ' +
+                (r.sets[n]?.length || (n === r.preset && r.sets[0]?.length)
+                  ? roleName(r.roles?.[n - 1])
+                  : '—') +
+                '</span>',
+            )
+            .join('')
       card.innerHTML =
         '<small>' +
         label +
@@ -142,7 +139,6 @@ const renderCards = (() => {
             total +
             '</strong><small>' +
             (rows.some((x) => x.fallback) ? '실제 착용 대체 포함 · ' : '') +
-            (rows.some((x) => x.estimated) ? '추정 포함 · ' : '') +
             '전투력 기록 ' +
             valid.length +
             '회 / ' +
@@ -155,8 +151,7 @@ const renderCards = (() => {
             '</span><meter min="0" max="100" value="' +
             Number(r.exp) +
             '"></meter></div><div class="power"><span>' +
-            (r.automatic ? '보스 ' : '') +
-            (r.estimated ? '예상 전투력' : '전투력') +
+            '전투력' +
             '</span><b>' +
             fmt(r.power) +
             '</b></div><strong>' +

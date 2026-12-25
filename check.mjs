@@ -90,69 +90,13 @@ try {
   await p.waitForFunction(() => !loading && dest === last - 1)
   assert.ok(await p.isDisabled('#refresh'))
   await p.evaluate(() => go(0, true))
-  // 과거의 고점과 관계없이 최신 장비에서 고른 번호를 모든 날짜에 적용한다.
-  const ids = await p.evaluate(() => {
-    const data = {
-      catalogue: [
-        { potential_option_1: '아이템 드롭률 +20%' },
-        { potential_option_1: 'STR +12%' },
-      ],
-      records: [
-        { preset: 1, sets: [[0], [0], [1], []], powers: [1000, 100, null] },
-        { preset: 1, sets: [[0], [0], [1], []], powers: [200, 200, null] },
-      ],
-    }
-    const same = presets.fixedPreset(data)
-    data.records[1].powers = [200, null, null]
-    const missing = presets.fixedPreset(data)
-    data.records[1].powers = [201, 200, null]
-    return [same, missing, presets.fixedPreset(data)]
-  })
-  // 사냥 잠재가 20%p 많은 1번은 전투력 추정이 살짝 높더라도 배제한다.
-  assert.deepEqual(ids, [2, 2, 2])
-  // 같은 이름의 반지라도 잠재가 다른 두 장비가 서로 다른 번호로 옮겨간 사례다.
-  // 수동 번호는 항상 유지하며 자동 모드만 보스 세팅을 따라간다.
-  const moved = await p.evaluate(() => {
-    const catalogue = ['STR +12%', '아이템 드롭률 +20%'].map(
-      (potential_option_1) => ({
-        item_equipment_slot: '반지1',
-        item_name: '반지',
-        potential_option_1,
-      }),
-    )
-    const data = {
-      catalogue,
-      records: [
-        {
-          preset: 1,
-          power: 700,
-          sets: [[1], [1], [0], []],
-          powers: [700, 900, null],
-        },
-        {
-          preset: 1,
-          power: 950,
-          sets: [[0], [0], [1], []],
-          powers: [950, 710, null],
-        },
-      ],
-    }
-    return ['auto', '1', '0'].map((mode) =>
-      presets.select(data, mode).rows.map((row) => row.power),
-    )
-  })
-  assert.deepEqual(moved, [
-    [900, 950],
-    [700, 950],
-    [700, 950],
-  ])
-  assert.ok(
-    await p
-      .locator('article:not(:last-child) strong')
-      .evaluateAll((nodes) =>
-        nodes.every((n) => n.textContent.includes('장비 1번')),
-      ),
-  )
+  // 이전 보스 장비를 열어도 오늘 전투력과 날짜는 바뀌지 않는다.
+  await p.waitForSelector('article:first-child .power b')
+  const before = await p.innerText('article:first-child .power b')
+  await p.click('#gearDock .pastGear')
+  assert.match(await p.innerText('#gearDock'), /이전 보스 장비/)
+  assert.equal(await p.innerText('article:first-child .power b'), before)
+  await p.click('#gearDock .pastGear')
   await p.selectOption('#preset', '0')
   assert.match(
     await p.innerText('article:nth-child(2) .power b'),
@@ -201,12 +145,17 @@ try {
   await p.mouse.wheel(0, 200)
   await p.waitForTimeout(800)
   assert.match(await p.innerText('#hint'), /2 \/ 7/)
-  // 둘째 날은 실제 착용한 2번보다 추정한 1번이 높아야 한다.
+  // 자동은 원본만 표시하고 미착용 1번은 장비만 볼 수 있다.
   assert.equal(
     await p.innerText('article:nth-child(2) .power b'),
-    '1억 845만 5,200',
+    '1억 535만 5,200',
   )
-  assert.match(await p.innerText('article:nth-child(2) strong'), /1번 · 추정/)
+  assert.match(
+    await p.innerText('article:nth-child(2) strong'),
+    /2번 · 넥슨 원본/,
+  )
+  await p.selectOption('#preset', '1')
+  assert.equal(await p.innerText('article:nth-child(2) .power b'), '—')
   await p.selectOption('#preset', '2')
   assert.equal(
     await p.innerText('article:nth-child(2) .power b'),
@@ -215,8 +164,13 @@ try {
   await shot('scene')
   // 장비 옵션은 유지하고 성장 스탯 패널과 보정 입력란은 제거한다.
   assert.equal(await p.locator('.metricStrip,#metrics,.calibration').count(), 0)
-  assert.match(await p.innerText('article:nth-child(2) strong'), /이전 대비/)
+  // 전날 미착용인 2번끼리는 비교하지 않고 자동 원본끼리만 차이를 낸다.
+  assert.doesNotMatch(
+    await p.innerText('article:nth-child(2) strong'),
+    /이전 대비/,
+  )
   await p.selectOption('#preset', 'auto')
+  assert.match(await p.innerText('article:nth-child(2) strong'), /이전 대비/)
   console.log('PASS  프리셋과 전투력 표기')
   console.log('PASS  7일 일기와 휠 이동')
   await p.mouse.wheel(0, -200)

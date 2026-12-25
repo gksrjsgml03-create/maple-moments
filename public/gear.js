@@ -530,8 +530,58 @@ const gearUI = (() => {
           changes.add(slot)
     }
     // 일반 화면은 현재 장비창만 그린다. 이전 장비는 클릭 시 비교할 때 사용한다.
-    if (!compare) draw(sets.at(-1), sets, layout, changes, !!previous)
-    else {
+    if (!compare) {
+      draw(sets.at(-1), sets, layout, changes, !!previous)
+      // 과거 세팅은 같은 장비판에서만 전환한다. 카드와 성장 그래프의 날짜·값은 유지한다.
+      const past = row.priorBoss
+      if (past) {
+        const old = collect(
+          {
+            ...past,
+            actual: true,
+            selected: past.preset,
+            source: 'boss',
+            sets: [past.items],
+          },
+          catalogue,
+          '이전 보스 장비',
+        )
+        const back = el(
+          'button',
+          '이전 보스 · ' +
+            past.date +
+            ' · ' +
+            past.power.toLocaleString('ko-KR'),
+          'pastGear',
+        )
+        const restore = el('button', row.date + ' 장비로 돌아가기', 'pastGear')
+        back.onclick = () => {
+          panels.replaceChildren()
+          draw(
+            old,
+            [old],
+            [
+              ...slots,
+              ...[...old.map.keys()].filter((k) => !slots.includes(k)),
+            ],
+            new Set(),
+            false,
+          )
+          panels.firstChild.append(
+            el('small', '넥슨 원본 · ' + past.power.toLocaleString('ko-KR')),
+            restore,
+          )
+          restore.focus({ preventScroll: true })
+        }
+        restore.onclick = () => {
+          panels.replaceChildren()
+          draw(sets.at(-1), sets, layout, changes, !!previous)
+          panels.firstChild.append(back)
+          back.focus({ preventScroll: true })
+        }
+        panels.firstChild.append(back)
+      }
+    } else {
       for (const set of sets) draw(set, sets, layout, changes, false)
       mobileRows(sets, layout, changes)
     }

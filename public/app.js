@@ -84,7 +84,7 @@ async function start(period, requestedName = name, refreshToday = false) {
         if (id !== request) return
         if (event.waiting)
           return notice('검색 대기 중 · 대기 순서 ' + event.waiting + '번째', 0)
-        // 미리보기에서도 사냥 장비를 배제한다. 과거 실측값을 찾으면 근거 날짜를 갱신한다.
+        // 로딩 중에는 아직 보스 판정이 끝나지 않아 현재 실제 착용값만 보여 준다.
         const r = event.preview
         if (r)
           preview =
@@ -94,19 +94,8 @@ async function start(period, requestedName = name, refreshToday = false) {
             ' · ' +
             r.date +
             (r.power != null
-              ? (r.source === 'boss'
-                  ? '\n보스 착용 최고 · '
-                  : r.fallback
-                    ? '\n실제 착용 · '
-                    : '\n보스 ' + r.selected + '번 · ') +
-                (r.reference
-                  ? r.reference.date.slice(5) + ' 착용 기반 추정'
-                  : r.estimated
-                    ? '장비 추정'
-                    : '넥슨 원본') +
-                '\n' +
-                r.power.toLocaleString('ko-KR')
-              : '\n보스 세팅 확인 불가') +
+              ? '\n실제 착용 · 넥슨 원본\n' + r.power.toLocaleString('ko-KR')
+              : '\n전투력 기록 없음') +
             '\n'
         notice(
           preview +
@@ -213,16 +202,9 @@ function render(data, index = 0) {
   const selection = presets.select(data, preset.value)
   rows = selection.rows
   last = rows.length
-  preset.options[0].textContent =
-    rows.at(-1)?.source === 'boss'
-      ? '자동 · 보스 최고'
-      : rows.at(-1)?.fallback
-        ? '자동 · 실제 착용'
-        : rows.some((row) => row.tracked)
-          ? '보스 · 세팅 추적'
-          : selection.fixedId
-            ? '보스 자동 · ' + selection.fixedId + '번'
-            : '자동 · 실제 착용'
+  preset.options[0].textContent = data.records.at(-1)?.bossPeak
+    ? '자동 · 보스 최고'
+    : '자동 · 실제 착용'
   document
     .querySelectorAll('[data-mode]')
     .forEach((b) => b.classList.toggle('active', b.dataset.mode === mode))

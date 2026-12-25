@@ -1,3 +1,4 @@
+import { classify } from './loadout.mjs'
 // 외부 API와 서버를 띄우지 않고 날짜, 요청 수, 전투력과 캐시의 경계를 검증한다.
 import assert from 'node:assert/strict'
 import { createLookup, recordDates } from './history.mjs'
@@ -116,7 +117,7 @@ for (const annual of [false, true]) {
   assert.equal(records.length, annual ? 13 : 7)
   for (const row of records) {
     assert.equal(row.power, 123456)
-    assert.equal(row.powers[0], row.power)
+    assert.ok(!('powers' in row) && !('references' in row))
     for (const key of ['stats', 'cores', 'conversion']) assert.ok(!(key in row))
   }
 }
@@ -321,12 +322,17 @@ try {
       },
       'character/item-equipment': equipment,
     }
+    const events = []
     const data = await createLookup(
       async (path) => replies[path],
       () => null,
       store,
       () => observedAt,
-    )('테스트', [dates[0]])
+    )('테스트', [dates[0]], (event) => events.push(event))
+    assert.doesNotMatch(
+      JSON.stringify([events, data]),
+      /"(calculator|powers|references|estimated|estimate)"/,
+    )
     const pick = (mode) => presets.select(data, mode).rows[0]
     return {
       auto: pick('auto'),
@@ -335,10 +341,24 @@ try {
       catalogue: data.catalogue,
     }
   }
+  // 이전 판정에서 잘못 보스로 저장한 고점이 새 판정의 실측을 막으면 안 된다.
+  await store.dailyPower('test', dates[0], 'boss', {
+    power: 999,
+    items: [hunt],
+    preset: 2,
+  })
   const initial = await observe(100, 2, '미착용')
   // 월드가 빠진 응답도 관리자 목록에 남아야 한다.
   assert.equal((await store.report('테스트', 0)).total, 1)
-  assert.ok(initial.auto.estimated && initial.auto.power > 100)
+  assert.equal(initial.auto.power, 100)
+  assert.equal(initial.auto.role, 'hunt')
+  const person = (await store.report('테스트', 0)).people[0]
+  assert.ok(person.estimate > 100)
+  assert.equal(JSON.parse(person.calculator)[0].power, person.estimate)
+  assert.doesNotMatch(
+    JSON.stringify(initial),
+    /"(calculator|powers|references|estimated)"/,
+  )
   assert.equal(initial.peak.power, 100)
   observedAt -= 1
   const cached = await observe(999, 1, '만료 직전')
@@ -347,7 +367,10 @@ try {
   await observe(200, 1, '최고 반지')
   const later = await observe(300, 2, '다른 반지')
   assert.equal(later.auto.power, 200)
-  assert.equal(later.auto.estimated, false)
+  assert.equal(later.auto.source, 'boss')
+  assert.equal((await store.priorBoss('test', dates[1])).power, 200)
+  assert.equal(await store.priorBoss('test', dates[0]), null)
+  assert.equal(await store.priorBoss('other', dates[1]), null)
   assert.equal(later.catalogue[later.auto.sets[0][0]].item_name, '최고 반지')
   assert.equal(later.peak.power, 300)
   assert.equal(later.current.power, 300)
@@ -426,8 +449,32 @@ refinePower(today, gear, [observed])
 assert.deepEqual(today.powers, [420000, 500000, null])
 const auto = (row) =>
   presets.select({ records: [row], catalogue: [boss, farm] }, 'auto').rows[0]
-assert.equal(auto(today).power, 420000)
-assert.equal(auto(today).reference.date, observed.date)
+assert.equal(auto(today).power, 500000)
+assert.equal(presets.select({ records: [today] }, '1').rows[0].power, null)
+// 1번은 사냥, 2번은 전투 잠재 우세, 3번은 예비 반지뿐이라 판정에 쓰지 않는다.
+const special = { item_equipment_slot: '반지1', item_name: '리스트레인트 링' }
+const spare = { ...special, item_equipment_slot: '예비 특수 반지' }
+const table = [farm, boss, spare, special]
+assert.deepEqual(
+  classify({ preset: 1, sets: [[0], [0], [1], [2]] }, table).roles,
+  ['hunt', 'boss', 'unknown'],
+)
+assert.equal(
+  classify({ preset: 1, sets: [[3], [3], [], []] }, table).role,
+  'boss',
+)
+assert.equal(
+  classify({ preset: 1, sets: [[2], [2], [], []] }, table).role,
+  'unknown',
+)
+// 장비 번호가 바뀌고 한 부위가 바뀌어도 이전 8부위 중 7개가 같으면 추적한다.
+const past = Array.from({ length: 8 }, (_, i) => ({
+  item_equipment_slot: '부위' + i,
+  item_name: '장비' + i,
+}))
+const moved = { preset: 3, sets: [[0, 1, 2, 3, 4, 5, 6, 8], [], [], []] }
+assert.equal(classify(moved, [...past, boss]).role, 'unknown')
+assert.equal(classify(moved, [...past, boss], past).role, 'boss')
 // 보스 장비를 식별하지 못한 날도 착용 목록과 실제 수치를 유지하고 기준을 구분한다.
 const fallback = auto({ ...today, sets: [[1], [], [1], []] })
 assert.equal(fallback.power, today.power)

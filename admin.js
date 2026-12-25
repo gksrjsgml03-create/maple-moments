@@ -109,6 +109,24 @@ function render(data) {
         .filter(Boolean)
         .join(' · ')
     : '검색 후 닉네임이 표시됩니다.'
+  // 인증된 관리 보고서에만 있는 값이다. 이전 버전에서 저장한 기록은 다음 검색 때 채워진다.
+  const calculator = el('calculator')
+  const results = JSON.parse(active?.calculator || 'null')
+  calculator.textContent = results ? '' : '최근 계산 기록 없음'
+  results?.forEach((entry, i) => {
+    const p = document.createElement('p')
+    const role = { boss: '보스', hunt: '사냥' }[entry.role] || '판별 불가'
+    p.textContent = [
+      i + 1 + '번',
+      role,
+      entry.actual ? '넥슨 원본' : '미착용 추정',
+      entry.power == null ? '—' : number(entry.power),
+      entry.date && entry.date + ' 착용 기반',
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    calculator.append(p)
+  })
   for (const r of data.records)
     line('history', [r.day, number(r.peak), number(r.boss)])
   el('page').textContent =

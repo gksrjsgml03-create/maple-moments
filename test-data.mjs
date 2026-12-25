@@ -89,11 +89,6 @@ export function sample(mode) {
         : 105340000 + [0, 15200, 412000, 412000, 380000, 3740000, 4290500][i],
     }
   })
-  for (const [i, row] of records.entries()) {
-    row.powers = [row.power, row.power, row.power - 7821000]
-    row.powers[row.preset === 1 ? 1 : 0] +=
-      row.preset === 1 ? -2300000 : 3100000
-  }
   const catalogue = []
   for (const [i, row] of records.entries()) {
     row.avatar = 'leaf.svg'
@@ -107,6 +102,15 @@ export function sample(mode) {
       }
       return [catalogue.push(item) - 1]
     })
+  }
+  // 카드와 분리하여 여는 과거 보스 원본을 가상 장비로 재현한다.
+  records[0].priorBoss = {
+    date: new Date(Date.parse(records[0].date) - 86400000)
+      .toISOString()
+      .slice(0, 10),
+    power: 99999999,
+    preset: 1,
+    items: records[0].sets[1],
   }
   return {
     catalogue,

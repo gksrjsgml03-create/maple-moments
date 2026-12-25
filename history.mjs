@@ -2,7 +2,7 @@
 import { compare, readPower } from './power.mjs'
 import { ServiceError } from './service-error.mjs'
 import { refinePower } from './observed-power.mjs'
-import presets from './public/presets.js'
+import { classify, profile } from './loadout.mjs'
 import { createLiveCache } from './search-policy.mjs'
 
 // 테스트에서는 시각을 밀리초 단위로 지정해 월말과 한국 시간 경계를 확인한다.
@@ -93,48 +93,71 @@ function accessories(title, android) {
 // 장비 번호는 검색마다 달라지므로 DB에는 실제 착용 아이템만 저장하고 읽을 때 다시 묶는다.
 // 원본 전투력만 저장하며 사냥 장비가 더 강한 날도 보스 최고 기록을 따로 보존한다.
 async function dailyRecords(store, ocid, row, catalogue, pack) {
-  const worn = row.sets[0].length ? row.sets[0] : row.sets[row.preset] || []
+  // 기존 판정으로 저장된 과거 기록은 실제 특수 반지가 있고 사냥 잠재가 적을 때만 사용한다.
+  function reliable(record) {
+    if (!record) return false
+    if (record.role) return record.role === 'boss'
+    const old = profile(record.items)
+    return old.ring && old.farming < 40
+  }
+  let prior
+  try {
+    prior = await store?.priorBoss?.(ocid, row.date, reliable)
+  } catch {
+    await store?.count?.('db')
+  }
+  if (!reliable(prior)) prior = null
+  Object.assign(row, classify(row, catalogue, prior?.items))
+  const worn = row.sets[0]
   const sample =
     Number.isSafeInteger(row.power) && row.power >= 0
       ? {
           power: row.power,
+          role: row.role,
           preset: row.preset,
           items: worn.map((i) => catalogue[i]),
           extra: row.accessories.map((i) => catalogue[i]),
           androidAvailable: row.androidAvailable,
         }
       : null
-  // 실제 장착 번호와 자동 보스 후보가 일치하는 경우만 보스 실측으로 인정한다.
-  const boss =
-    sample &&
-    worn.length &&
-    row.preset &&
-    presets.fixedPreset({ records: [row], catalogue }) === row.preset
-      ? sample
-      : null
-  async function best(kind, value) {
-    let found = value
-    if (store?.dailyPower) {
-      try {
-        found = (await store.dailyPower(ocid, row.date, kind, value)) ?? value
-      } catch {
-        console.warn('일일 최고 기록 DB 오류 · 이번 조회값을 사용합니다.')
-        await store.count?.('db')
-      }
-    }
+  const boss = row.role === 'boss' ? sample : null
+  // 날짜가 다른 원본은 비교용으로만 전달한다. 같은 날의 최고값과 섞지 않는다.
+  function packed(found) {
     if (!found) return null
     return {
       power: found.power,
+      role: found.role,
       preset: found.preset,
       items: pack(found.items),
       accessories: pack(found.extra),
       androidAvailable: found.androidAvailable,
     }
   }
+  async function best(kind, value) {
+    let found = value
+    if (store?.dailyPower) {
+      try {
+        found =
+          (await store.dailyPower(
+            ocid,
+            row.date,
+            kind,
+            value,
+            kind === 'boss' ? reliable : null,
+          )) ?? value
+      } catch {
+        console.warn('일일 최고 기록 DB 오류 · 이번 조회값을 사용합니다.')
+        await store.count?.('db')
+      }
+    }
+    return packed(kind === 'boss' && !reliable(found) ? value : found)
+  }
   ;[row.peak, row.bossPeak] = await Promise.all([
     best('all', sample),
     best('boss', boss),
   ])
+  if (!row.bossPeak && prior)
+    row.priorBoss = { ...packed(prior), date: prior.date }
 }
 
 export function createLookup(api, registerAvatar, store, clock = Date.now) {
@@ -151,23 +174,8 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
       )
 
     const records = []
-    // 원본 장비와 스탯은 서버에서만 사용하고 브라우저에는 근거 날짜와 결과만 전송한다.
-    const equipmentByDay = new Map()
-    const preview = (latest) => {
-      const row = presets.select({ catalogue, records: [latest] }, 'auto')
-        .rows[0]
-      return {
-        name,
-        date: row.date,
-        level: row.level,
-        power: row.power,
-        selected: row.selected,
-        source: row.source,
-        fallback: row.fallback,
-        estimated: row.estimated,
-        reference: row.reference,
-      }
-    }
+    // 계산기 입력은 공개 카드와 별도로 보관한다. 관리자용 최신 기록만 계산한다.
+    let adminRow, adminEquipment
     const { catalogue, pack } = createCatalogue()
     let profile,
       partial = false
@@ -231,7 +239,7 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
 
       const power = readPower(s)
       const extra = accessories(equipment?.title, android)
-      equipmentByDay.set(date, equipment)
+
       const ref = {
         date,
         job: b.character_class,
@@ -239,9 +247,7 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
         stats: s,
         worn: equipment?.item_equipment,
       }
-      // 이전에 직접 착용한 장비가 나타나면 그보다 나중 날짜의 미착용 값만 보정한다.
-      for (const later of records)
-        refinePower(later, equipmentByDay.get(later.date), [ref])
+      if (adminRow) refinePower(adminRow, adminEquipment, [ref])
       records.unshift({
         date,
         live,
@@ -254,7 +260,7 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
               : equipment?.['item_equipment_preset_' + n],
           ),
         ),
-        powers: compare(s, equipment, b.character_class, b.character_level),
+
         preset: Number(equipment?.preset_no) || null,
         avatar: registerAvatar(b.character_image),
         job: b.character_class,
@@ -264,10 +270,15 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
         power,
       })
       const latest = records.at(-1)
-      await dailyRecords(store, id.ocid, records[0], catalogue, pack)
-      // 주간에서 확인한 착용 근거를 연간 화면과 첫 미리보기에도 재사용한다.
-      // 이 경로는 DB만 읽으며 장비가 같은 캐릭터의 최근 6일 기록으로 한정한다.
-      if (live && api.cached && equipment) {
+      if (!adminRow && store?.remember) {
+        adminEquipment = equipment
+        adminRow = {
+          ...latest,
+          powers: compare(s, equipment, b.character_class, b.character_level),
+        }
+      }
+      // 관리용 보정은 DB 캐시만 사용하고 넥슨에 추가 요청하지 않는다.
+      if (adminRow && live && api.cached && equipment) {
         for (let offset = 1; offset <= 6; offset++) {
           const day = new Date(Date.parse(date) - offset * 86400000)
             .toISOString()
@@ -280,7 +291,7 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
             ),
           )
           if (basic && stats && gear)
-            refinePower(latest, equipment, [
+            refinePower(adminRow, equipment, [
               {
                 date: day,
                 job: basic.character_class,
@@ -294,7 +305,14 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
       publish({
         completed,
         total,
-        preview: preview(latest),
+        // 미리보기는 현재 조회 원본만 노출한다. 보스 판정은 과거부터 순서대로 처리한다.
+        preview: {
+          name,
+          date: latest.date,
+          level: latest.level,
+          power: latest.power,
+          selected: latest.preset,
+        },
       })
     }
     if (partial && !records.length)
@@ -304,14 +322,26 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
       )
     if (!records.length)
       throw new ServiceError('missing', '이 기간에 조회 가능한 기록이 없어요.')
+    // 같은 검색에서 확인한 이전 날짜의 보스 장비도 다음 날 판정에 쓸 수 있게 한다.
+    for (const row of records)
+      await dailyRecords(store, id.ocid, row, catalogue, pack)
     // 관리자에게만 최근 검색 시점의 실제 착용값과 미착용 후보 추정값을 남긴다.
     // 관측한 보스 최고값은 별도 기록이다. 관리 집계 장애가 일반 검색을 막지 않게 한다.
     if (store?.remember) {
       const latest = records.at(-1)
-      const comparison = presets.select(
-        { catalogue, records: [{ ...latest, bossPeak: null }] },
-        'auto',
-      ).rows[0]
+      // 실착이 보스가 아닌 경우에만 미착용 보스 후보 중 가장 높은 계산값을 따로 저장한다.
+      const comparison =
+        latest.role === 'boss'
+          ? null
+          : adminRow.powers
+              .map((power, i) => ({ selected: i + 1, power }))
+              .filter(
+                (c) =>
+                  c.selected !== latest.preset &&
+                  latest.roles[c.selected - 1] === 'boss' &&
+                  Number.isFinite(c.power),
+              )
+              .sort((a, b) => b.power - a.power)[0]
       try {
         await store.remember(
           id.ocid,
@@ -319,7 +349,14 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
           profile.world_name,
           profile.character_class,
           latest,
-          comparison.estimated ? comparison : null,
+          comparison ?? null,
+          // 계산기 결과는 관리 테이블로만 보내며 공개 records에는 추가하지 않는다.
+          adminRow.powers.map((power, i) => ({
+            power,
+            actual: i + 1 === latest.preset,
+            role: latest.roles[i],
+            date: adminRow.references?.[i]?.date,
+          })),
         )
       } catch {
         console.warn('관리자 검색 기록 저장 실패')

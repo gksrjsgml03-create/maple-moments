@@ -19,6 +19,18 @@ export async function operations(execute, query, postgres) {
   await execute(`CREATE TABLE IF NOT EXISTS moments_counts(
  day TEXT NOT NULL, event TEXT NOT NULL, hits BIGINT NOT NULL, PRIMARY KEY(day,event))`)
   // 기존 테이블은 초기화하지 않는다. 만료 기준은 게임 기록의 날짜가 아닌 수집 시각이다.
+  // 기존 캐릭터를 지우지 않고 최근 검색의 관리자 전용 계산표 열만 추가한다.
+  const columns = await query(
+    postgres
+      ? "SELECT column_name AS name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='moments_people'"
+      : 'PRAGMA table_info(moments_people)',
+  )
+  if (!columns.some((c) => c.name === 'calculator'))
+    await execute(
+      'ALTER TABLE moments_people ADD COLUMN ' +
+        (postgres ? 'IF NOT EXISTS ' : '') +
+        'calculator TEXT',
+    )
   const fields = await query(
     postgres
       ? "SELECT column_name AS name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='moments_daily_power'"
@@ -63,14 +75,14 @@ export async function operations(execute, query, postgres) {
         console.warn('관리 집계 저장 실패')
       }
     },
-    async remember(ocid, name, world, job, row, estimate) {
+    async remember(ocid, name, world, job, row, estimate, calculator) {
       await clean()
       await execute(
-        `INSERT INTO moments_people(character_key,nickname,world,job,seen,searches,latest_day,actual,estimate,preset)
-    VALUES($1,$2,$3,$4,$5,1,$6,$7,$8,$9)
+        `INSERT INTO moments_people(character_key,nickname,world,job,seen,searches,latest_day,actual,estimate,preset,calculator)
+    VALUES($1,$2,$3,$4,$5,1,$6,$7,$8,$9,$10)
     ON CONFLICT(character_key) DO UPDATE SET nickname=excluded.nickname,world=excluded.world,
     job=excluded.job,seen=excluded.seen,searches=moments_people.searches+1,latest_day=excluded.latest_day,
-    actual=excluded.actual,estimate=excluded.estimate,preset=excluded.preset`,
+    actual=excluded.actual,estimate=excluded.estimate,preset=excluded.preset,calculator=excluded.calculator`,
         [
           identity(ocid),
           name,
@@ -81,6 +93,7 @@ export async function operations(execute, query, postgres) {
           row.power,
           estimate?.power ?? null,
           estimate?.selected ?? null,
+          JSON.stringify(calculator ?? null),
         ],
       )
     },

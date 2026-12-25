@@ -472,3 +472,18 @@ body.play {
     background-position: 0 0;
   }
 }
+
+/* 과거 기록 버튼은 좁은 장비판에서 날짜와 원본이 줄바꿈되도록 한다. */
+.gearPanel .pastGear {
+  margin-top: 6px;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px;
+  color: #ffe08c;
+  background: #181e42;
+  border: 1px solid #ad935c;
+  border-radius: 8px;
+  font-size: 12px;
+  white-space: normal;
+  cursor: pointer;
+}

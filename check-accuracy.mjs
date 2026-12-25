@@ -5,7 +5,7 @@ import { openStore, cachedApi } from './storage.mjs'
 import { recordDates } from './history.mjs'
 import { readPower } from './power.mjs'
 import { refinePower } from './observed-power.mjs'
-import presets from './public/presets.js'
+import { profile } from './loadout.mjs'
 
 const store = await openStore()
 try {
@@ -28,14 +28,7 @@ try {
       level = basic.character_level
     const worn = gear.item_equipment
     // 실제로 착용한 세팅이 드롭/메소 위주이면 비교 표본에서 뺀다.
-    const indices = worn.map((_, i) => i)
-    if (
-      !presets.fixedPreset({
-        catalogue: worn,
-        records: [{ preset: 1, sets: [indices, indices, [], []] }],
-      })
-    )
-      continue
+    if (profile(worn).farming >= 40) continue
     // 오늘의 전투력과 스탯은 모델에 전달하지 않는다. 1은 결측 방지용이고
     // 기준값은 오직 비교 날짜보다 먼저 착용한 장비에서 읽는다.
     const row = {

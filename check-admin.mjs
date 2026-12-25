@@ -31,6 +31,11 @@ try {
     '제논',
     { date: today(), power: 123456 },
     { power: 234567, selected: 2 },
+    // 인증 후에만 실제 착용과 미착용 계산값을 구별해서 볼 수 있다.
+    [
+      { power: 123456, actual: true, role: 'hunt' },
+      { power: 234567, actual: false, role: 'boss' },
+    ],
   )
   await db.dailyPower('test', today(), 'all', { power: 123456 })
   const report = await (await query(auth)).json()
@@ -46,6 +51,14 @@ try {
   await page.waitForSelector('#people button', { timeout: 5000 })
   assert.match(await page.innerText('#people'), /새모험가/)
   assert.match(await page.innerText('#people'), /234,567/)
+  assert.match(
+    await page.innerText('#calculator'),
+    /사냥 · 넥슨 원본 · 123,456/,
+  )
+  assert.match(
+    await page.innerText('#calculator'),
+    /보스 · 미착용 추정 · 234,567/,
+  )
   await page.fill('#filter', '다른이름')
   await page.click('#search button')
   await page.getByText('검색 결과 없음').waitFor({ timeout: 3000 })

@@ -5,7 +5,7 @@ import { openStore, cachedApi } from './storage.mjs'
 import { compare, readPower } from './power.mjs'
 import { recordDates } from './history.mjs'
 import { refinePower, distance } from './observed-power.mjs'
-import presets from './public/presets.js'
+import { profile } from './loadout.mjs'
 
 const store = await openStore()
 const read = cachedApi(null, store).cached
@@ -42,11 +42,7 @@ try {
       }
       const prev = prior[0]
       // 새로 착용한 목록 자체를 가상 2번에 넣는다. 사냥 장비 교체와 보스 장비 착용을 구분한다.
-      const slots = worn.map((_, i) => i)
-      const target = presets.fixedPreset({
-        catalogue: worn,
-        records: [{ preset: 1, sets: [slots, slots, [], []] }],
-      })
+      const target = profile(worn).farming < 40
       if (prev && prev.job === job && prev.level === level && target) {
         const simulated = {
           item_equipment: prev.worn,

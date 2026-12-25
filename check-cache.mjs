@@ -47,7 +47,9 @@ for (const run of [1, 2]) {
     if (final.error) throw Error(final.error)
     assert.equal(final.result.records.length, 7)
     assert.ok(
-      final.result.records.every((d) => d.power === d.powers[d.preset - 1]),
+      final.result.records.every(
+        (d) => !('powers' in d) && !('references' in d),
+      ),
     )
     // 오늘 묶음은 5분간 DB에도 남으므로 재시작 직후에는 외부 호출이 필요 없다.
     assert.equal(final.result.refreshAt - final.result.fetchedAt, 300000)
