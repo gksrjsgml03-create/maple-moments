@@ -255,6 +255,15 @@ function go(n, immediate = false) {
   $('#prev').disabled = !dest
 }
 $('#next').onclick = () => go(dest === last ? 0 : dest + 1)
+// 결산에서는 첫날과 마지막 날을, 일반 카드에서는 바로 전 기록과 비교한다.
+$('#openSpec').onclick = () => {
+  if (active && current && !loading)
+    openCharacterSpec(
+      current,
+      rows[dest] ?? rows.at(-1),
+      dest === last ? (last > 1 ? rows[0] : null) : rows[dest - 1],
+    )
+}
 $('#today').onclick = () => go(last - 1, true)
 $('#prev').onclick = () => go(dest - 1)
 // 터치패드의 짧은 연속 신호를 한 장 이동으로 묶는다.

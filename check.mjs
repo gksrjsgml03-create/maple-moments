@@ -48,6 +48,12 @@ try {
   // 실제 서비스에는 예시 진입점을 두지 않고 브라우저 테스트 안에서만 HTTP 응답을 대체한다.
   await p.route('http://moments.test/**', (route) => {
     const url = new URL(route.request().url())
+    if (url.pathname === '/api/spec')
+      return route.fulfill({
+        json: {
+          groups: [{ title: '장착 심볼', values: ['테스트 심볼 · Lv. 20'] }],
+        },
+      })
     if (url.pathname === '/api') {
       const result = {
         ...sample(url.searchParams.get('period')),
@@ -56,6 +62,11 @@ try {
         refreshAt: Date.now() + 300000,
         name: url.searchParams.get('name'),
       }
+      // 실측과 소수점 단위의 전일 증감을 확인할 가상 스탯이다.
+      result.records.forEach((r, i) => {
+        r.attributes = { STR: 10000 + i, '크리티컬 데미지': 160 - i / 10 }
+        r.specId = 'test'
+      })
       // 주간은 진행 상황이 있는 스트림, 연간은 일반 JSON을 사용해 두 경로를 모두 검증한다.
       if (url.searchParams.get('period') === 'year')
         return route.fulfill({ json: result })
@@ -165,6 +176,42 @@ try {
   assert.equal(await p.locator('#gearDock .dailyChange').count(), 0)
   await p.click('#today')
   assert.match(await p.innerText('#hint'), /7 \/ 7/)
+  await p.click('#openSpec')
+  assert.match(await p.innerText('#specBody'), /10,006/)
+  assert.match(await p.innerText('#specBody'), /-0.1%p/)
+  // 외부 참고 점수는 별도 영역에만 나타나야 한다. 날짜가 다르면 이전 값도 제거한다.
+  const reference = await p.evaluate(() => {
+    const r = current.records.at(-1)
+    return {
+      name: current.name,
+      world: r.world,
+      job: r.job,
+      date: r.bossDate || r.date,
+      power: r.power,
+      converted: 12345,
+    }
+  })
+  const upload = async (x) =>
+    p
+      .locator('#spec input')
+      .setInputFiles({
+        name: 'sample.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(x)),
+      })
+  await p.click('#spec summary')
+  await upload(reference)
+  await p.waitForSelector('.specRef .specGrid')
+  assert.match(await p.innerText('.specRef'), /12,345/)
+  await upload({ ...reference, date: '2000-01-01' })
+  await p.waitForSelector('.specRef .specGrid', { state: 'detached' })
+  await p.click('#spec [data-key=growth]')
+  await p.waitForSelector('#specBody .specGroups')
+  assert.match(await p.innerText('#specBody'), /테스트 심볼/)
+  await p.click('#spec [data-key=gear]')
+  await p.locator('#spec .specItem').first().click()
+  await p.click('#details .dismiss')
+  await p.click('#spec .specHead button')
   await p.click('#gearDock .dailyChange[data-slot="무기"]')
   assert.equal(await p.locator('#stats .gearColumn').count(), 2)
   assert.match(
@@ -217,6 +264,12 @@ try {
       return box.left >= 0 && box.right <= innerWidth
     }),
   )
+  // 모바일 결산의 스펙 탭이 가로로 잘리지 않는지 확인한다.
+  await p.click('#openSpec')
+  assert.ok(
+    await p.locator('#spec').evaluate((el) => el.scrollWidth <= el.clientWidth),
+  )
+  await p.click('#spec .specHead button')
   // 목록에 변화 없는 반지들도 추가한다. 필터 적용으로 창이 작아져도 닫히면 안 된다.
   await p.evaluate(() => {
     for (const slot of [

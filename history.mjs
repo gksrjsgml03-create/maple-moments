@@ -6,6 +6,7 @@ import {
   needsReview,
   mixedSupport,
 } from './boss-support.mjs'
+import { measuredStats } from './spec.mjs'
 import { compare, readPower } from './power.mjs'
 import { ServiceError } from './service-error.mjs'
 import { refinePower, distance } from './observed-power.mjs'
@@ -130,6 +131,8 @@ async function dailyRecords(store, ocid, row, catalogue, previous) {
     Number.isSafeInteger(row.power) && row.power >= 0
       ? {
           power: row.power,
+          // 최고 기록과 같은 응답에서 추출한 스탯만 보관한다.
+          attributes: row.attributes,
           role: row.role,
           preset: row.preset,
           items: worn.map((i) => catalogue[i]),
@@ -207,6 +210,7 @@ function displayBoss(row, observed, calculation, catalogue) {
     preset: candidate.selected,
     items,
     calculated: true,
+    attributes: calculation.models?.[candidate.selected],
     support: calculation.support,
     referenceDate: ref?.mixed ? null : (ref?.date ?? null),
     androidAvailable: false,
@@ -230,13 +234,20 @@ function bossCard(row, boss, pack) {
     referenceDate: boss?.referenceDate ?? null,
     preset: boss?.preset ?? null,
     power: boss?.power ?? null,
+    attributes: boss?.attributes,
     sets: [pack(boss?.items)],
     accessories: pack(boss?.extra),
     androidAvailable: boss?.androidAvailable,
   }
 }
 
-export function createLookup(api, registerAvatar, store, clock = Date.now) {
+export function createLookup(
+  api,
+  registerAvatar,
+  store,
+  clock = Date.now,
+  registerSpec,
+) {
   // 기간·검색자와 무관하게 같은 캐릭터의 오늘 기록을 공유한다.
   const liveCache = createLiveCache(store, clock)
   return async function lookup(name, dates, publish = () => {}) {
@@ -344,6 +355,7 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
         world: b.world_name,
         level: b.character_level,
         exp: b.character_exp_rate,
+        attributes: measuredStats(s),
         power,
       })
       const latest = records.at(-1)
@@ -432,7 +444,15 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
       const candidate = bossEstimate(row, calculation)
       if (candidate && previous?.date !== row.date) {
         const support = await loadSupport(row.date, row.live)
-        const adjusted = compare(stats, equipment, row.job, row.level, support)
+        calculation.models = {}
+        const adjusted = compare(
+          stats,
+          equipment,
+          row.job,
+          row.level,
+          support,
+          calculation.models,
+        )
         for (const [i, ref] of (calculation.references || []).entries()) {
           if (
             row.roles[i] === 'boss' &&
@@ -459,7 +479,56 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
         )
       }
       const selected = displayBoss(row, previous, calculation, catalogue)
-      cards.push(bossCard(row, selected, visible.pack))
+      // 직업·레벨이 같고 6일 안에 1~2부위만 바뀌었다면 사냥 장비 전체를 역산하지 않는다.
+      // refinePower가 검증한 과거 보스 원본에서 변경 부위만 교체해 스탯을 다시 구한다.
+      // 전투력은 보조 효과를 고려한 combinePower 결과를 그대로 유지한다.
+      if (selected?.calculated && selected.referenceDate) {
+        const ref = references.get(selected.referenceDate)
+        if (ref?.worn?.length) {
+          const models = {}
+          compare(
+            ref.stats,
+            {
+              preset_no: 1,
+              item_equipment: ref.worn,
+              item_equipment_preset_2: selected.items,
+            },
+            row.job,
+            row.level,
+            null,
+            models,
+          )
+          if (models[2]) selected.attributes = models[2]
+        }
+      }
+      const card = bossCard(row, selected, visible.pack)
+      // 구버전 DB에 장비와 전투력만 남은 경우 같은 구성·전투력의 실제 과거 스탯을
+      // 참고용으로만 연결한다. 오늘 실측으로 저장하지 않고 별도 날짜를 공개한다.
+      if (card.bossDate && !card.attributes) {
+        const source = cards.findLast(
+          (c) =>
+            c.attributes &&
+            c.bossDate &&
+            !c.attributeDate &&
+            c.bossDate < card.bossDate &&
+            c.power === card.power &&
+            c.job === card.job &&
+            c.level === card.level &&
+            c.preset === card.preset &&
+            distance(
+              c.sets[0].map((i) => visible.catalogue[i]),
+              selected.items,
+            ) === 0,
+        )
+        if (source) {
+          card.attributeDate = source.bossDate
+          card.attributes = source.attributes
+        }
+      }
+      // 상세 조회는 검색 결과에 있는 날짜와 캐릭터로 한정한다. 원본 식별자는 공개하지 않는다.
+      if (registerSpec)
+        card.specId = registerSpec(id.ocid, card, selected?.items, fetchedAt)
+      cards.push(card)
       adminRow = calculation
     }
     // 관리자에게만 최근 검색 시점의 실제 착용값과 미착용 후보 추정값을 남긴다.

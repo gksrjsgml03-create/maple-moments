@@ -1,0 +1,229 @@
+/* 상세 창의 최대 크기와 모바일 전환 폭은 여기서 조절한다. 상단 탭을 고정하고 본문만 스크롤한다. */
+#openSpec {
+  border: 1px solid #95dafa;
+  background: #131f43;
+  color: #baeaff;
+  font-size: 13px;
+  padding: 5px 9px;
+  border-radius: 7px;
+}
+#spec[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(820px, 95vw);
+  height: min(780px, 90dvh);
+  max-width: 96vw;
+  max-height: 94dvh;
+  padding: 0;
+  overflow: hidden;
+  background: linear-gradient(135deg, #232d59, #101531 65%);
+  border: 1px solid #95acd8;
+  border-radius: 19px;
+  box-shadow: 0 15px 80px #070924a6;
+  color: white;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+#spec .specHead,
+#spec .specPower {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#spec .specHead {
+  padding: 18px 22px 12px;
+}
+#spec small {
+  font-size: 13px;
+  color: #bdcdee;
+}
+#spec h2 {
+  margin: 4px 0;
+  color: #fff;
+  font: 19px pixel;
+}
+#spec .specHead button {
+  font: 26px system-ui;
+  color: #fff;
+  background: #ffffff12;
+  border-radius: 50%;
+  width: 38px;
+  height: 38px;
+  flex: none;
+}
+#spec nav {
+  position: static;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  padding: 0 18px 12px;
+  gap: 4px;
+  border-bottom: 1px solid #ffffff20;
+  width: auto;
+  transform: none;
+}
+#spec nav button {
+  padding: 9px 0;
+  font-size: 13px;
+  color: #dfe7ff;
+  background: #0a103480;
+  border-radius: 8px;
+}
+#spec nav [aria-pressed='true'] {
+  background: #ffc364;
+  color: #291935;
+  font-weight: bold;
+}
+#specBody {
+  padding: 16px 20px 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #6478af transparent;
+}
+#specBody p {
+  color: #cad9ff;
+  margin: 12px 0;
+}
+#spec .specPower {
+  padding: 14px 18px;
+  background: linear-gradient(100deg, #473453, #242648);
+  border: 1px solid #ffcf7b88;
+  border-radius: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+#spec .specPower b {
+  font: 24px pixel;
+  color: #ffdc84;
+}
+#spec .specMetric small,
+#spec .specItem small {
+  display: block;
+}
+#spec .specMetric b {
+  font-size: 18px;
+}
+#spec .specMetric span {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 12px;
+}
+#spec .gain {
+  color: #7af3cd;
+}
+#spec .loss {
+  color: #ff9aa6;
+}
+#spec .specGrid,
+#spec .specGroups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+#spec .specGrid > *,
+#spec .specGroups section {
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: #090f2b99;
+  border: 1px solid #a7c5ff26;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+#spec .specGroups {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+#spec .specGroups h3 {
+  margin: 2px 0 6px;
+  color: #ffdb93;
+  font-size: 15px;
+}
+#spec .specGroups section div {
+  padding: 7px 0;
+  border-top: 1px solid #ffffff14;
+}
+#spec .specItem {
+  font-size: 14px;
+  color: white;
+}
+#spec .specItem:hover {
+  border-color: #ffd685;
+}
+#spec .specItem b {
+  display: block;
+  margin: 4px 0;
+}
+#spec .specItem span {
+  margin-right: 6px;
+  font-size: 12px;
+  color: #ffdc74;
+}
+#spec [data-grade='레전드리'] {
+  color: #a4ff32;
+}
+#spec [data-grade='에픽'] {
+  color: #d58dff;
+}
+#spec [data-grade='레어'] {
+  color: #74caff;
+}
+@media (max-width: 650px) {
+  #spec .specGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #spec nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 0 10px 10px;
+  }
+  #spec .specGroups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #spec .specHead,
+  #specBody {
+    padding: 12px;
+  }
+  #spec h2 {
+    font-size: 15px;
+  }
+  #spec .specGrid > * {
+    padding: 9px;
+  }
+  #spec .specMetric span {
+    display: block;
+    margin: 0;
+  }
+}
+
+/* 외부 기록은 게임 스탯과 구분해 직접 열어본 경우에만 표시한다. */
+#spec .specRef {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid #6478af;
+  border-radius: 10px;
+}
+#spec .specRef summary {
+  cursor: pointer;
+  color: #b5edff;
+}
+#spec .specRef input {
+  max-width: 100%;
+  color: #fff;
+}
+#spec .specRef b {
+  font-size: 15px;
+}
+
+/* 장비 아이콘 크기와 잠재 등급 테두리. 아이콘이 없어도 슬롯과 이름은 남는다. */
+#spec .specItem .itemIcon {
+  float: right;
+  width: 38px;
+  height: 38px;
+  margin: 0 0 4px 4px;
+  border: 2px solid var(--grade);
+  border-radius: 8px;
+  background: #d5ddf2;
+  color: #28314d;
+  font-size: 10px;
+}

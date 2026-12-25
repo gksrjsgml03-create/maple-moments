@@ -1,5 +1,6 @@
 // HTTP 진입점. 로컬 설정과 공개 파일, 검색 서비스 연결만 담당한다.
 import { createNexonClient } from './nexon.mjs'
+import { createSpecs } from './spec.mjs'
 import { createLookup, recordDates } from './history.mjs'
 import { cacheSearch } from './search-cache.mjs'
 import { createLimiter } from './search-policy.mjs'
@@ -41,12 +42,17 @@ const client = createNexonClient(key, {
   },
 })
 const retryAfter = createLimiter()
+const api = cachedApi(client, store),
+  specs = createSpecs(api),
+  specLimit = createLimiter()
 const search = cacheSearch(
-  createLookup(cachedApi(client, store), registerAvatar, store),
+  createLookup(api, registerAvatar, store, Date.now, specs.register),
   // 완성된 화면은 재사용하지 않는다. 캐릭터별 오늘 원본만 5분간 공유한다.
   { ttl: 0 },
 )
 const files = {
+  '/spec.js': 'spec.js',
+  '/spec.css': 'spec.css',
   '/mobile.css': 'mobile.css',
   '/search.js': 'search.js',
   '/cards.js': 'cards.js',
@@ -76,11 +82,12 @@ const server = http.createServer(async (req, res) => {
       })
       return res.end(JSON.stringify(result))
     }
-    if (pathname === '/api') {
+    if (pathname === '/api' || pathname === '/api/spec') {
       res.setHeader('Content-Type', 'application/json; charset=utf-8')
       res.setHeader('Cache-Control', 'no-store')
       // 검색 대기열과 DB·넥슨 호출보다 먼저 제한한다. 스트림도 시작 전에 429를 받는다.
-      const wait = retryAfter(req.socket.remoteAddress)
+      const detail = pathname === '/api/spec'
+      const wait = (detail ? specLimit : retryAfter)(req.socket.remoteAddress)
       if (wait) {
         res.writeHead(429, { 'Retry-After': String(wait) })
         return res.end(
@@ -89,6 +96,11 @@ const server = http.createServer(async (req, res) => {
           }),
         )
       }
+      // 상세 탭은 별도 요청 한도를 적용한다.
+      if (detail)
+        return res.end(
+          JSON.stringify(await specs.get(q.get('id'), q.get('tab'))),
+        )
       await store?.count('search')
       const name = q.get('name'),
         annual = q.get('period') === 'year'

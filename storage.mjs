@@ -104,13 +104,24 @@ export async function openStore({ url = process.env.DATABASE_URL, file } = {}) {
       const row = await readRecord()
       if (!row) return null
       const found = JSON.parse((await expand(row.gear)).toString())
+      // 스탯이 없던 구버전 최고 기록은 동일한 실착을 다시 확인할 때만 보강한다.
+      // 아래 조건부 UPDATE가 중간에 올라온 더 높은 전투력의 덮어쓰기를 막는다.
+      const enrich =
+        sample?.attributes &&
+        !found.attributes &&
+        sample.power === found.power &&
+        sample.preset === found.preset &&
+        (!found.role || sample.role === found.role) &&
+        JSON.stringify(sample.items) === JSON.stringify(found.items) &&
+        (!accept || accept(sample))
       if (
-        !sample ||
-        !accept ||
-        accept(found) ||
-        kind !== 'boss' ||
-        !Number.isSafeInteger(sample.power) ||
-        sample.power < 0
+        !enrich &&
+        (!sample ||
+          !accept ||
+          accept(found) ||
+          kind !== 'boss' ||
+          !Number.isSafeInteger(sample.power) ||
+          sample.power < 0)
       )
         return found
       // 구버전 오판이 더 높은 경우에도 새 보스 기록을 저장한다. 읽은 장비가 그대로일 때만

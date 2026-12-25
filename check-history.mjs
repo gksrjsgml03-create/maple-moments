@@ -1,3 +1,4 @@
+import { createSpecs, measuredStats } from './spec.mjs'
 import {
   chooseSupport,
   combinePower,
@@ -640,6 +641,8 @@ console.log('PASS  네 프리셋 독립 선택, 상시 효과 차감, 보정과 
   for (const card of result.records) {
     assert.equal(card.preset, 2)
     assert.deepEqual(card.support, support.choices)
+    assert.ok(card.attributes.STR > 0)
+    assert.ok(!('전투력' in card.attributes))
     assert.equal(
       card.power,
       compare(
@@ -652,4 +655,64 @@ console.log('PASS  네 프리셋 독립 선택, 상시 효과 차감, 보정과 
     )
     assert.equal(card.calculated, true)
   }
+}
+
+// 상세 탭은 요청할 때만 API를 호출하고, 사냥 실착이나 만료된 조회 번호를 거른다.
+{
+  const day = '2025-03-02'
+  let time = 0
+  const calls = []
+  const api = async (path, params) => {
+    calls.push(path)
+    assert.equal(params.date, day)
+    if (path === 'character/stat')
+      return { final_stat: [{ stat_name: '전투력', stat_value: '99' }] }
+    if (path === 'character/ability')
+      return {
+        ability_info: [{ ability_value: '사냥' }],
+        ability_preset_2: { ability_info: [{ ability_value: '보스' }] },
+      }
+    if (path === 'character/hexamatrix')
+      return {
+        character_hexa_core_equipment: [
+          { hexa_core_name: '테스트', hexa_core_level: 1 },
+        ],
+      }
+    return {}
+  }
+  const service = createSpecs(api, () => time)
+  const id = service.register(
+    'test',
+    { date: '2025-03-03', bossDate: day, power: 100, live: true },
+    [],
+    0,
+  )
+  assert.equal(calls.length, 0)
+  await assert.rejects(service.get(id, 'bad'), (e) => e.reason === 'input')
+  assert.match((await service.get(id, 'sets')).notice, /일치하지/)
+  assert.equal(calls.length, 2)
+  assert.deepEqual((await service.get(id, 'growth')).groups[0].values, [
+    '테스트 · Lv. 1',
+  ])
+  const estimate = service.register(
+    'test',
+    { date: day, support: { ability: 2 } },
+    [],
+    0,
+  )
+  assert.deepEqual((await service.get(estimate, 'buff')).groups, [
+    { title: '어빌리티 · 2번', values: ['보스'] },
+  ])
+  time = 1800000
+  await assert.rejects(service.get(id, 'growth'), (e) => e.reason === 'missing')
+  const attributes = measuredStats({
+    final_stat: [
+      { stat_name: 'STR', stat_value: '1,234' },
+      { stat_name: 'HP', stat_value: '0' },
+      { stat_name: 'DEX', stat_value: null },
+      { stat_name: '전투력', stat_value: '99' },
+    ],
+  })
+  assert.deepEqual(attributes, { STR: 1234, HP: 0 })
+  console.log('PASS  스탯 결측치·기준일·보스 상세 조회·조회 번호 만료')
 }

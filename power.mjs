@@ -162,7 +162,7 @@ export function readPower(response) {
   return text && Number.isFinite(Number(text)) ? Number(text) : null
 }
 
-export function compare(statsResponse, equipment, job, level, support) {
+export function compare(statsResponse, equipment, job, level, support, models) {
   const stats = Object.fromEntries(
     (statsResponse?.final_stat || []).map((x) => [
       x.stat_name,
@@ -237,6 +237,21 @@ export function compare(statsResponse, equipment, job, level, support) {
       Object.keys(support?.choices || {}).length === 4
     ) {
       adjusted.HP = stats.HP + (adjusted.HP - stats.HP) * 0.8
+    }
+    // UI에 전달할 추정치도 전투력 비율과 동일한 중간값에서 만든다. 분리하기 어려운
+    // 데미지와 보공은 합산 %로만 표시하며, 원본에 없는 수치를 0으로 채우지 않는다.
+    if (models) {
+      const values = {}
+      for (const k of axes)
+        if (Number.isFinite(stats[k])) values[k] = Math.round(adjusted[k])
+      if (
+        Number.isFinite(stats.데미지) &&
+        Number.isFinite(stats['보스 몬스터 데미지'])
+      )
+        values['데미지 + 보공'] = damage - 100 + next.damage - base.damage
+      if (Number.isFinite(stats['크리티컬 데미지']))
+        values['크리티컬 데미지'] = critical - 135 + next.crit - base.crit
+      models[id] = values
     }
     // 공통 계수를 상쇄하면 실제 전투력에 변한 네 항의 비율만 곱하면 된다.
     const ratio =

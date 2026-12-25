@@ -557,5 +557,13 @@ const gearUI = (() => {
       mobileRows(sets, layout, changes)
     }
   }
-  return { update }
+  // 스펙 목록에서도 기존 장비창과 동일한 등급 색상·옵션 비교 화면을 연다.
+  function inspect(row, previous, catalogue, slot) {
+    const sets = previous?.sets[0]?.length
+      ? [collect(previous, catalogue, '비교 기록')]
+      : []
+    sets.push(collect(row, catalogue, '선택한 기록'))
+    show(slot, sets)
+  }
+  return { update, inspect, icon }
 })()

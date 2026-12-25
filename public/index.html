@@ -8,6 +8,7 @@
   ><link rel="icon" href="leaf.svg" /><link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="gear.css" />
   <link rel="stylesheet" href="mobile.css" />
+  <link rel="stylesheet" href="spec.css" />
   <body>
     <!-- 배경 그림과 별빛 캔버스는 입력을 받지 않고 카드 뒤에서만 움직인다. -->
     <div id="sky"></div>
@@ -51,6 +52,7 @@
       <div id="filter">
         <button id="today" type="button">오늘 ↓</button>
         <button id="refresh" type="button" aria-label="오늘 기록 새로고침" disabled>↻ 새로고침</button>
+        <button id="openSpec" type="button" aria-haspopup="dialog">스펙 보기</button>
         <button id="openGear" type="button">장비 보기</button>
       </div>
       <div id="stage"></div>
@@ -88,7 +90,7 @@
         건너뛰어요. 생성일 이후 기록이 하나뿐이면 첫 기록과 장비만 보여 드려요.
       </p>
       <p>
-        당일 보스 착용 최고값을 먼저 보여줘요. 같은 장비의 최근 보스 원본은 착용일과 함께 표시해요.
+        스펙 보기에서 해당 카드의 보스 스탯과 이전 기록 대비 변화를 볼 수 있어요. 결산에서는 마지막 기록을 첫 기록과 비교해요. 당일 보스 착용 최고값을 먼저 보여줘요. 같은 장비의 최근 보스 원본은 착용일과 함께 표시해요.
         보스 장비가 바뀌었거나 원본이 없으면 보스 프리셋 중 예상 전투력이 가장 높은 장비를 표시해요.
         ‘≈’는 장비와 유니온·링크·하이퍼스탯·어빌리티의 보스용 프리셋을 따로 골라 계산한 추정값이에요. 장비창에 표시된 번호 중 —는 확인할 수 없어 제외한 항목이에요. 스킬과 세트 효과 등에 따라 실제와 다를 수 있어요.
         계산도 어려우면 이전 보스 기록을 사용하고, 기록이 없으면 비워 둬요.
@@ -111,6 +113,16 @@
     <script src="scene.js"></script>
     <script src="sound.js"></script>
     <script src="search.js"></script>
+    <!-- 현재 카드의 보스 날짜를 기준으로 상세 정보를 표시한다. -->
+    <dialog id="spec" aria-labelledby="specName">
+      <div class="specHead">
+        <div><small id="specDate"></small><h2 id="specName"></h2></div>
+        <button type="button" aria-label="스펙 닫기">×</button>
+      </div>
+      <nav aria-label="스펙 분류"></nav>
+      <div id="specBody" aria-live="polite"></div>
+    </dialog>
+    <script src="spec.js"></script>
     <script src="app.js"></script>
   </body>
 </html>
