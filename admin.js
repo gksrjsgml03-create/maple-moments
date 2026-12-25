@@ -122,6 +122,16 @@ function render(data) {
       entry.actual ? '넥슨 원본' : '미착용 추정',
       entry.power == null ? '—' : number(entry.power),
       entry.date && entry.date + ' 착용 기반',
+      // 장비와 네 지원 프리셋의 번호는 독립적이다. 미확인 항목은 대시로 표시한다.
+      entry.support &&
+        ['union', 'link', 'hyper', 'ability']
+          .map(
+            (k, i) =>
+              ['유니온', '링크', '하이퍼', '어빌'][i] +
+              ' ' +
+              (entry.support[k] ?? '—'),
+          )
+          .join(' / '),
     ]
       .filter(Boolean)
       .join(' · ')

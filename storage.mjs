@@ -172,9 +172,13 @@ export function cachedApi(api, store) {
     createHash('sha256')
       .update(JSON.stringify(['v1', path, params]))
       .digest('hex')
-  function request(path, params) {
-    const live = path.startsWith('character/') && !params.date
-    const id = key(path, params)
+  function request(path, params, snapshot) {
+    // 보조 프리셋은 장비 조회 시각별로 5분간 재사용한다. 시각은 캐시 키에만 넣고 넥슨에는 보내지 않는다.
+    const live =
+      !params.date &&
+      (path.startsWith('character/') || path.startsWith('user/')) &&
+      snapshot == null
+    const id = key(path, snapshot == null ? params : { ...params, snapshot })
     if (pending.has(id)) return pending.get(id)
     const task = (async () => {
       const hit = !live && (await store?.get(id).catch(warn))
@@ -182,7 +186,11 @@ export function cachedApi(api, store) {
       const data = await api(path, params)
       if (data && !live)
         await store
-          ?.put(id, data, path === 'id' ? 900000 : 86400000)
+          ?.put(
+            id,
+            data,
+            snapshot != null ? 300000 : path === 'id' ? 900000 : 86400000,
+          )
           .catch(warn)
       return data
     })().finally(() => pending.delete(id))

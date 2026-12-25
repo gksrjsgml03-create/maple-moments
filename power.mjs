@@ -2,7 +2,7 @@
  * 전투력 비교기. 같은 날의 실제 전투력을 기준값으로 유지한다.
  * 공식 가이드 https://maplestory.nexon.com/Guide/N23GameInformation/Articles/390
  * 미착용 프리셋은 서버가 전투력을 제공하지 않으므로 아래 비율을 이용한 추정이다.
- * 링크, 유니온, 스킬, 최종 데미지, 칠흑·여명 외 세트 효과는 고정한다. 특히 무기가
+ * 추가 프리셋 자료가 있으면 상시 효과의 차이만 적용한다. 조건부 스킬, 최종 데미지, 칠흑·여명 외 세트 효과는 고정한다. 특히 무기가
  * 바뀌거나 조건부 잠재가 발동하면 실제 게임과 차이가 커질 수 있다.
  */
 const axes = ['STR', 'DEX', 'INT', 'LUK', 'HP', '공격력', '마력']
@@ -162,7 +162,7 @@ export function readPower(response) {
   return text && Number.isFinite(Number(text)) ? Number(text) : null
 }
 
-export function compare(statsResponse, equipment, job, level) {
+export function compare(statsResponse, equipment, job, level, support) {
   const stats = Object.fromEntries(
     (statsResponse?.final_stat || []).map((x) => [
       x.stat_name,
@@ -191,6 +191,16 @@ export function compare(statsResponse, equipment, job, level) {
     )
       return null
     const next = gear(items, level)
+    // 출발점은 현재 넥슨 전투력이다. 장비와 독립적인 네 프리셋은 교체 전후 차이만 더한다.
+    const delta = support?.delta
+    if (delta) {
+      next.damage += delta.damage
+      next.crit += delta.crit
+      for (const k of axes.slice(0, 4)) next.rate[k] += delta.allRate
+      next.rate.HP += delta.hpRate
+      next.flat.공격력 += delta.공격력
+      next.flat.마력 += delta.마력
+    }
     const adjusted = {}
     for (const k of axes) {
       // 고정 심볼 등에는 %가 적용되지 않는다. AP와 기존 장비 수치를 이용해
@@ -200,7 +210,7 @@ export function compare(statsResponse, equipment, job, level) {
       const ap = stats['AP 배분 ' + k]
       // AP+장비만 쓰면 장비 밖의 고정 수치를 모두 제외해 올스탯 잠재를 과소평가한다.
       // 네 기본 스탯은 AP+장비와 최종값 역산치 사이의 중간값으로 추정한다.
-      // 심볼·스킬의 실제 기여분은 알 수 없다. 표시 상한에 닿는 HP는 기존 보수값을 유지한다.
+      // 심볼·스킬의 실제 기여분은 알 수 없다. 표시 상한에 닿는 HP는 아래에서 추가로 처리한다.
       const upper = value / multiplier
       const lower = ap > 0 ? Math.min(upper, ap + base.flat[k]) : upper
       const raw = axes.slice(0, 4).includes(k) ? (upper + lower) / 2 : lower
@@ -208,8 +218,25 @@ export function compare(statsResponse, equipment, job, level) {
       const rateDelta = (next.rate[k] - base.rate[k]) / 100
       adjusted[k] = Math.max(
         0,
-        value + flatDelta * multiplier + (raw + flatDelta) * rateDelta,
+        // 유니온·하이퍼의 고정 스탯에는 장비 잠재 비율을 재적용하지 않는다.
+        value +
+          flatDelta * multiplier +
+          (raw + flatDelta) * rateDelta +
+          (delta && axes.indexOf(k) < 5 ? delta[k] : 0),
       )
+    }
+    // HP가 50만으로 잘린 데몬어벤져 표본에서 사냥→보스 교체 시 HP 증가분이 과대 추정됐다.
+    // 네 종류의 효과가 모두 확인된 경우에 한해 증가분만 20% 줄인다. 소수 표본의 임시 계수로
+    // 실제 HP나 원본 전투력은 바꾸지 않으며 장비만 비교하는 기존 검증 경로에도 적용하지 않는다.
+    if (
+      job === '데몬어벤져' &&
+      stats.HP === 500000 &&
+      adjusted.HP > stats.HP &&
+      base.farming >= 60 &&
+      next.farming < 40 &&
+      Object.keys(support?.choices || {}).length === 4
+    ) {
+      adjusted.HP = stats.HP + (adjusted.HP - stats.HP) * 0.8
     }
     // 공통 계수를 상쇄하면 실제 전투력에 변한 네 항의 비율만 곱하면 된다.
     const ratio =
@@ -221,7 +248,9 @@ export function compare(statsResponse, equipment, job, level) {
     // 차이를 보수적으로 10%까지만 보정한다. 공식 계수가 아니며 과거 착용 근거가 우선한다.
     // 제논·비숍·보우마스터에서 반복된 과소 추정에만 적용한다. 아델·히어로 등
     // 다른 직업은 역으로 오차가 커지거나 근거가 부족했다. 작은 장비 변화에는 적용하지 않는다.
+    // 실제 프리셋 차이를 적용하면 기존 경험 보정을 겹쳐서 적용하지 않는다.
     const transition =
+      !Object.keys(support?.choices || {}).length &&
       ['제논', '비숍', '보우마스터'].includes(job) &&
       level >= 290 &&
       base.farming >= 200 &&

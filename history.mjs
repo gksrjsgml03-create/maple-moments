@@ -1,8 +1,15 @@
 // 넥슨의 날짜별 응답을 카드용 기록으로 조립한다. 통신과 이미지 등록은 호출자가 주입한다.
+import {
+  paths,
+  chooseSupport,
+  combinePower,
+  needsReview,
+  mixedSupport,
+} from './boss-support.mjs'
 import { compare, readPower } from './power.mjs'
 import { ServiceError } from './service-error.mjs'
 import { refinePower, distance } from './observed-power.mjs'
-import { classify, profile } from './loadout.mjs'
+import { classify, profile, classifyEquipment } from './loadout.mjs'
 import { createLiveCache } from './search-policy.mjs'
 
 // 테스트에서는 시각을 밀리초 단위로 지정해 월말과 한국 시간 경계를 확인한다.
@@ -187,14 +194,21 @@ function displayBoss(row, observed, calculation, catalogue) {
   const candidate = bossEstimate(row, calculation)
   if (!candidate) return observed
   const items = row.sets[candidate.selected].map((i) => catalogue[i])
-  if (observed && distance(items, observed.items) === 0) return observed
+  const ref = calculation.references?.[candidate.selected - 1]
+  // 혼합 설정으로 확인된 과거 장비는 과거 기록으로 유지하되 현재 보스 추정의 기준에서 제외한다.
+  if (
+    observed &&
+    !(ref?.mixed && ref.date === observed.date) &&
+    distance(items, observed.items) === 0
+  )
+    return observed
   return {
     power: candidate.power,
     preset: candidate.selected,
     items,
     calculated: true,
-    referenceDate:
-      calculation.references?.[candidate.selected - 1]?.date ?? null,
+    support: calculation.support,
+    referenceDate: ref?.mixed ? null : (ref?.date ?? null),
     androidAvailable: false,
   }
 }
@@ -212,6 +226,7 @@ function bossCard(row, boss, pack) {
     exp,
     bossDate: boss?.date ?? null,
     calculated: boss?.calculated === true,
+    support: boss?.support,
     referenceDate: boss?.referenceDate ?? null,
     preset: boss?.preset ?? null,
     power: boss?.power ?? null,
@@ -374,20 +389,33 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
     const visible = createCatalogue()
     const cards = []
     // 캐시의 장비도 똑같은 용도 판정을 통과해야 한다.
-    function isBossReference(ref) {
-      const gear = ref.equipment
-      const all = []
-      const sets = [0, 1, 2, 3].map(
-        (n) =>
-          (n ? gear?.['item_equipment_preset_' + n] : ref.worn)?.map(
-            (item) => all.push(item) - 1,
-          ) ?? [],
+    const pastBoss = [...references.values()].filter(
+      (ref) => classifyEquipment(ref.equipment).role === 'boss',
+    )
+    let supportBlocked = partial
+    // 같은 날짜의 네 응답을 재사용해 여러 후보가 같은 과거 착용일을 참조해도 한 번만 읽는다.
+    const supportByDate = new Map()
+    async function loadSupport(date, live = false) {
+      if (supportByDate.has(date)) return supportByDate.get(date)
+      const params = live ? { ocid: id.ocid } : { ocid: id.ocid, date }
+      const data = await Promise.all(
+        paths.map(async (path) => {
+          try {
+            if (supportBlocked)
+              return live ? null : await api.cached?.(path, params)
+            return await api(path, params, live ? fetchedAt : undefined)
+          } catch (error) {
+            // 보조 데이터 누락은 기본 검색을 중단하지 않는다. 호출 한도 후에는 캐시만 읽는다.
+            if (error.reason === 'limit') supportBlocked = true
+            return null
+          }
+        }),
       )
-      return (
-        classify({ preset: Number(gear?.preset_no), sets }, all).role === 'boss'
-      )
+      const ref = references.get(date)
+      const support = chooseSupport(data, ref.stats, ref.job)
+      supportByDate.set(date, support)
+      return support
     }
-    const pastBoss = [...references.values()].filter(isBossReference)
     let previous = null,
       adminRow
     for (const row of records) {
@@ -400,6 +428,36 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
       }
       const past = pastBoss.filter((ref) => ref.date < row.date)
       refinePower(calculation, equipment, past)
+      // 실측이 없고 보스 후보가 있는 날에만 조회한다. 장비와 같은 날짜의 프리셋만 비교한다.
+      const candidate = bossEstimate(row, calculation)
+      if (candidate && previous?.date !== row.date) {
+        const support = await loadSupport(row.date, row.live)
+        const adjusted = compare(stats, equipment, row.job, row.level, support)
+        for (const [i, ref] of (calculation.references || []).entries()) {
+          if (
+            row.roles[i] === 'boss' &&
+            needsReview(
+              calculation.powers[i],
+              adjusted[i],
+              ref,
+              support.choices,
+            )
+          ) {
+            ref.mixed = mixedSupport(await loadSupport(ref.date))
+          }
+        }
+        calculation.support = support.choices
+        calculation.powers = calculation.powers.map((power, i) =>
+          row.roles[i] === 'boss' && row.preset !== i + 1
+            ? combinePower(
+                power,
+                adjusted[i],
+                calculation.references?.[i],
+                support.choices,
+              )
+            : power,
+        )
+      }
       const selected = displayBoss(row, previous, calculation, catalogue)
       cards.push(bossCard(row, selected, visible.pack))
       adminRow = calculation
@@ -423,7 +481,13 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
             power,
             actual: i + 1 === latest.preset,
             role: latest.roles[i],
-            date: adminRow.references?.[i]?.date,
+            date: adminRow.references?.[i]?.mixed
+              ? null
+              : adminRow.references?.[i]?.date,
+            support:
+              latest.roles[i] === 'boss' && latest.preset !== i + 1
+                ? adminRow.support
+                : undefined,
           })),
         )
       } catch {

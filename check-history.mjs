@@ -1,3 +1,10 @@
+import {
+  chooseSupport,
+  combinePower,
+  paths,
+  needsReview,
+  mixedSupport,
+} from './boss-support.mjs'
 import { classify } from './loadout.mjs'
 // 외부 API와 서버를 띄우지 않고 날짜, 요청 수, 전투력과 캐시의 경계를 검증한다.
 import assert from 'node:assert/strict'
@@ -524,3 +531,125 @@ const moved = { preset: 3, sets: [[0, 1, 2, 3, 4, 5, 6, 8], [], [], []] }
 assert.equal(classify(moved, [...past, boss]).role, 'unknown')
 assert.equal(classify(moved, [...past, boss], past).role, 'boss')
 console.log('PASS  보스 판별과 과거 착용 근거')
+
+// 서로 다른 번호의 보스 구성을 고르고, 현재 적용 수치와 중복되거나 조건부 효과가 섞이지 않는지 확인한다.
+const hyper = (stat_increase) => [{ stat_increase }]
+const ability = (ability_value) => ({ ability_info: [{ ability_value }] })
+const supportData = [
+  {
+    union_state_stat: ['크리티컬 데미지 20% 증가'],
+    union_state_stat_preset: [
+      { preset_no: 1, union_state_stat: ['획득 경험치 10% 증가'] },
+      {
+        preset_no: 2,
+        union_state_stat: [
+          '크리티컬 데미지 20% 증가',
+          '보스 몬스터 공격 시 데미지 40% 증가',
+        ],
+      },
+    ],
+  },
+  {
+    character_link_skill: [{ skill_effect: '데미지 5% 증가' }],
+    character_link_skill_preset_1: [
+      { skill_effect: '보스 몬스터 공격 시 데미지 15% 증가' },
+      { skill_effect: '10초 동안 데미지 60% 증가' },
+    ],
+  },
+  {
+    use_preset_no: '1',
+    hyper_stat_preset_1: hyper('일반 몬스터 공격 시 데미지 39% 증가'),
+    hyper_stat_preset_3: hyper('보스 몬스터 공격 시 데미지 55% 증가'),
+  },
+  { ...ability('공격력 10 증가'), ability_preset_2: ability('공격력 20 증가') },
+]
+const support = chooseSupport(supportData, stats, '아델')
+assert.deepEqual(support.choices, { union: 2, link: 1, hyper: 3, ability: 2 })
+assert.equal(support.delta.damage, 105)
+assert.equal(support.delta.crit, 0)
+assert.equal(support.delta.공격력, 10)
+const full = compare(
+  stats,
+  { ...equip, item_equipment_preset_2: [{}] },
+  '아델',
+  280,
+  support,
+)
+assert.equal(full[0], 420000)
+assert.equal(full[1], Math.round(420000 * 2.05 * 1.1))
+assert.deepEqual(chooseSupport([], stats, '아델').choices, {})
+assert.equal(combinePower(100, 160, { changed: 1 }, support.choices), 120)
+assert.equal(combinePower(100, 160, { changed: 0 }, support.choices), 100)
+// 과거 장비가 같더라도 사냥 프리셋이 섞였는지 확인하며 근거가 부족하면 실측을 유지한다.
+assert.ok(needsReview(100, 160, { changed: 0 }, support.choices))
+assert.equal(mixedSupport(support), false)
+assert.ok(mixedSupport({ ...support, delta: { ...support.delta, hunt: -2 } }))
+assert.equal(
+  combinePower(100, 160, { changed: 0, mixed: true }, support.choices),
+  160,
+)
+assert.equal(combinePower(100, 160, { changed: 1 }, { union: 2 }), 100)
+// 오늘의 유니온을 다른 장비 조회 시점에 재사용하지 않고, 같은 시점에는 중복 호출을 합친다.
+{
+  const memory = await openStore({ file: ':memory:', url: null })
+  try {
+    let calls = 0
+    const fetchPreset = cachedApi(async () => ({ version: ++calls }), memory)
+    for (const path of paths) {
+      const read = (stamp) => fetchPreset(path, { ocid: 'mock' }, stamp)
+      const [a, b] = await Promise.all([read(1), read(1)])
+      assert.deepEqual(a, b)
+      assert.deepEqual(await read(1), a)
+      assert.notDeepEqual(await read(2), a)
+    }
+    assert.equal(calls, 8)
+  } finally {
+    await memory.close()
+  }
+}
+console.log('PASS  네 프리셋 독립 선택, 상시 효과 차감, 보정과 캐시 분리')
+
+// 실제 검색 흐름에서 네 가지 보조 프리셋이 모두 카드와 같은 날짜를 사용하고,
+// 사냥 원본 대신 선택한 보스 장비의 계산값만 공개되는지 검사한다.
+{
+  const seen = []
+  const replies = {
+    id: { ocid: 'mock' },
+    'character/basic': { character_class: '아델', character_level: 280 },
+    'character/stat': stats,
+    'character/item-equipment': {
+      preset_no: 1,
+      item_equipment: [farm],
+      item_equipment_preset_2: [boss],
+    },
+  }
+  const lookup = createLookup(
+    async (path, params) => {
+      const i = paths.indexOf(path)
+      if (i < 0) return replies[path] ?? null
+      seen.push(params.date)
+      return supportData[i]
+    },
+    () => null,
+  )
+  const result = await lookup('테스트', dates.slice(0, 2))
+  assert.deepEqual(seen, [
+    ...Array(4).fill(dates[0]),
+    ...Array(4).fill(undefined),
+  ])
+  for (const card of result.records) {
+    assert.equal(card.preset, 2)
+    assert.deepEqual(card.support, support.choices)
+    assert.equal(
+      card.power,
+      compare(
+        stats,
+        replies['character/item-equipment'],
+        '아델',
+        280,
+        support,
+      )[1],
+    )
+    assert.equal(card.calculated, true)
+  }
+}

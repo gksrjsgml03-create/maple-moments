@@ -353,7 +353,14 @@ const gearUI = (() => {
         : slot === '칭호'
           ? row.calculated || !row.sets?.[0]?.length
           : !ids?.length
-    return { title, date: row.bossDate || row.date, subtitle, map, unavailable }
+    return {
+      title,
+      date: row.bossDate || row.date,
+      subtitle,
+      map,
+      unavailable,
+      support: row.support,
+    }
   }
   // 아이콘 주소, 설명, 교환 횟수 등 외형·관리 정보가 달라진 경우는 제외한다.
   // 객체 키 순서가 달라도 같은 옵션이면 같은 장비로 간주한다.
@@ -384,6 +391,20 @@ const gearUI = (() => {
       el('h3', daily ? 'EQUIPMENT' : title),
       el('small', date + ' · ' + subtitle),
     )
+    // 적용 번호가 없으면 누락된 정보를 실제 보스 구성으로 오인하지 않도록 표시한다.
+    if (set.support)
+      panel.append(
+        el(
+          'small',
+          ['union', 'link', 'hyper', 'ability']
+            .map(
+              (key, i) =>
+                ['유니온', '링크', '하이퍼', '어빌'][i] +
+                (set.support[key] ?? '—'),
+            )
+            .join(' · '),
+        ),
+      )
     if (!map.size) {
       panel.append(el('p', '이날까지 확인된 보스 장비가 없어요.'))
       return

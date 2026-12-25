@@ -83,3 +83,15 @@ export function classify(row, catalogue, priorItems) {
   const roles = sets.map(judge)
   return { role: roles[0], roles: roles.slice(1) }
 }
+
+// 장비 API 원문만 있는 과거 검증 자료도 공개 카드와 같은 판정기를 거친다.
+export function classifyEquipment(gear) {
+  const all = []
+  const sets = [0, 1, 2, 3].map(
+    (n) =>
+      (n ? gear?.['item_equipment_preset_' + n] : gear?.item_equipment)?.map(
+        (item) => all.push(item) - 1,
+      ) ?? [],
+  )
+  return classify({ preset: Number(gear?.preset_no), sets }, all)
+}
