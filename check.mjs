@@ -123,9 +123,9 @@ try {
   await p.goto('http://moments.test/')
   await p.fill('input', '테스트')
   await p.press('input', 'Enter')
-  await p.waitForSelector('article:nth-child(7)')
-  await p.waitForFunction(() => !loading && dest === last-1)
-  assert.match(await p.innerText('article:nth-child(7) small'), /조회 .*KST/)
+  await p.waitForSelector('article:first-child')
+  await p.waitForFunction(() => !loading && dest === 0)
+  assert.match(await p.textContent('article:nth-child(7) small'), /조회 .*KST/)
   assert.equal(await p.locator('#preset').count(), 0)
   // 서버가 알려 준 남은 시간 동안 비활성화하고, 만료 후 클릭하면 오늘 카드로 간다.
   assert.ok(await p.isDisabled('#refresh'))
@@ -265,14 +265,15 @@ try {
     /현재 기록[\s\S]*공격력 [+]843/,
   )
   await p.keyboard.press('Escape')
-  // 상단 검색은 캐릭터별 설정을 분리하고 새 캐릭터의 오늘 카드로 돌아간다.
+  // 상단 검색은 캐릭터별 설정을 분리하고 새 캐릭터의 첫 카드로 돌아간다.
   await p.fill('nav input', '새캐릭터')
   await p.press('nav input', 'Enter')
-  await p.waitForSelector('article:nth-child(7) h2:text("새캐릭터")')
+  await p.waitForSelector('article:first-child h2:text("새캐릭터")')
   assert.equal(await p.locator('#preset').count(), 0)
   console.log('PASS  일별 장비 비교와 상단 검색')
   // 결산 카드의 막대 수와 모바일 복귀 경로를 함께 검사한다.
   await p.click('[data-mode=year]')
+  await p.waitForFunction(() => !loading && dest === 0 && last === 13)
   await p.click('#timeline button:last-child')
   await p.waitForFunction(
     () => document.querySelector('article:last-child').style.opacity === '1',

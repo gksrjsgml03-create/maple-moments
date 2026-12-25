@@ -217,3 +217,84 @@ tr.selected button,
     font-size: 16px;
   }
 }
+
+/* 모바일에서는 최근 검색 기록을 한 건씩 읽을 수 있게 두 열로 바꾼다. */
+#message {
+  text-align: center;
+  color: var(--accent);
+}
+@media (max-width: 680px) {
+  main {
+    margin: 16px auto;
+  }
+  #login {
+    margin: 8vh auto 0;
+    padding: 22px;
+  }
+  #login input,
+  #filter {
+    font-size: 16px;
+  }
+  #logout,
+  #refresh,
+  .pager button,
+  td button {
+    min-height: 44px;
+  }
+  header {
+    gap: 8px;
+  }
+  .scroll:has(#recent) {
+    max-height: 56vh;
+  }
+  table:has(#recent),
+  #recent {
+    display: block;
+  }
+  table:has(#recent) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #recent tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 14px 0;
+    border-top: 1px solid var(--line);
+  }
+  #recent td {
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+  }
+  #recent td:before {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    content: attr(data-label);
+  }
+  #recent td:nth-child(2) {
+    grid-row: 1;
+    grid-column: 1/-1;
+    color: #ffcb91;
+    font-size: 17px;
+    font-weight: bold;
+  }
+  #recent td:nth-child(2):before {
+    display: none;
+  }
+  #calculator {
+    overflow-wrap: anywhere;
+  }
+  #people td:first-child {
+    position: sticky;
+    left: 0;
+    background: #181d2b;
+  }
+}

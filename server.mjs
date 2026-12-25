@@ -1,4 +1,5 @@
 // HTTP 진입점. 로컬 설정과 공개 파일, 검색 서비스 연결만 담당한다.
+import { webAdmin } from './web-admin.mjs'
 import { ownerReader, reportPath } from './owner-report.mjs'
 import { hosting, visitor, previewPage } from './hosting.mjs'
 import { createNexonClient } from './nexon.mjs'
@@ -109,6 +110,7 @@ const files = {
   '/leaf.svg': 'leaf.svg',
 }
 // 일반 공개 파일과 분리된 서명 검증 전용 경로다. 인증 실패 시 보고서 존재도 노출하지 않는다.
+const dashboard = cloud && webAdmin(store, process.env.ADMIN_TOKEN_DIGEST)
 const owner = cloud && ownerReader(process.env.OWNER_PUBLIC_KEY, store)
 const reportLimit = createLimiter(Date.now, [[60000, 60]])
 const server = http.createServer(async (req, res) => {
@@ -123,6 +125,12 @@ const server = http.createServer(async (req, res) => {
         'Content-Security-Policy',
         "default-src 'self'; img-src 'self' data: https://open.api.nexon.com; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
       )
+      // 배포 서버의 관리자 로그인은 별도로 처리하고 일반 정적 파일 목록은 유지한다.
+      if (
+        dashboard &&
+        (pathname === '/admin' || pathname.startsWith('/admin/'))
+      )
+        return await dashboard(req, res, pathname, visitor(req, cloud))
       if (owner && req.url === reportPath && req.method === 'POST') {
         res.setHeader('Cache-Control', 'no-store')
         const signature = req.headers.authorization || ''

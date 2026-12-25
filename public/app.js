@@ -114,9 +114,8 @@ async function start(period, requestedName = name, refreshToday = false) {
     mode = period
     availableAt =
       Date.now() + Math.max(0, (data.refreshAt ?? 0) - (data.serverNow ?? 0))
-    // 갱신 직후 오늘 카드의 실제 보스 착용일을 안내한다.
-    // 오늘 자료가 누락되면 최신 확인일로 이동하고 아래 안내에서 누락을 알린다.
-    render(data, data.records.length - 1)
+    // 일반 검색과 기간 변경은 첫 기록부터 재생한다. 명시적 갱신만 최신 기록으로 이동한다.
+    render(data, refreshToday ? data.records.length - 1 : 0)
     notice(
       data.partial
         ? '넥슨 호출 한도에 도달해 ' +

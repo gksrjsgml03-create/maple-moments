@@ -1,4 +1,15 @@
-// 접속 키와 검색어는 주소나 영구 저장소에 기록하지 않는다. 새로고침·잠금 시 인증이 풀린다.
+// 운영 사이트는 서버 세션 쿠키, PC 전용 페이지는 실행할 때 발급한 임시 키를 사용한다.
+const online = location.pathname.startsWith('/admin')
+let expireTimer
+// 비밀번호·세션을 브라우저 저장소에 기록하지 않는다. 서버에는 같은 출처에서만 POST한다.
+function send(action, values) {
+  return fetch('/admin/' + action, {
+    method: 'POST',
+    headers: { 'X-Moments-Admin': '1' },
+    body: new URLSearchParams(values),
+    redirect: 'error',
+  })
+}
 const el = (id) => document.getElementById(id)
 let token = '',
   offset = 0,
@@ -31,7 +42,11 @@ function add(root, tag, text) {
 }
 function line(id, values) {
   const tr = add(el(id), 'tr')
-  for (const v of values) add(tr, 'td', v)
+  // 작은 화면의 카드 제목과 넓은 화면의 표 제목은 같은 텍스트를 쓴다.
+  const headings = el(id).closest('table').querySelectorAll('th')
+  values.forEach((v, i) => {
+    add(tr, 'td', v).dataset.label = headings[i]?.textContent || ''
+  })
   return tr
 }
 function metric(label, value, note) {
@@ -188,15 +203,21 @@ async function load() {
   const id = ++seq
   el('message').textContent = '보고서 조회 중…'
   try {
-    const res = await fetch('/report', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + token },
-      body: new URLSearchParams({ name: filter, offset, key }),
-    })
+    const res = online
+      ? await send('report', { name: filter, offset, key })
+      : await fetch('/report', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token },
+          body: new URLSearchParams({ name: filter, offset, key }),
+        })
     if (id !== seq) return
     if (res.status === 401) {
       if (el('login').hidden) return location.reload()
       token = ''
+      if (online) {
+        el('message').textContent = ''
+        return
+      }
       el('message').textContent =
         '현재 실행 중인 관리자 터미널에서 접속 키를 확인하세요.'
       return
@@ -208,6 +229,11 @@ async function load() {
     if (!res.ok) throw Error()
     const data = await res.json()
     if (id === seq) {
+      if (online) {
+        // 30분이 지나면 조회 중이던 개인정보도 화면에서 지운다.
+        clearTimeout(expireTimer)
+        expireTimer = setTimeout(() => location.reload(), data.remaining)
+      }
       render(data)
       el('message').textContent = ''
     }
@@ -215,13 +241,49 @@ async function load() {
     el('message').textContent = '관리자 서버와 DB 연결을 확인하세요.'
   }
 }
-el('login').onsubmit = (e) => {
+el('login').onsubmit = async (e) => {
   e.preventDefault()
-  token = el('password').value.trim()
+  const password = el('password').value.trim()
   el('password').value = ''
-  load()
+  if (!online) {
+    token = password
+    return load()
+  }
+  const button = el('login').querySelector('button')
+  button.disabled = true
+  ++seq
+  el('message').textContent = '로그인 중…'
+  try {
+    const res = await send('login', { password })
+    if (!res.ok) {
+      el('message').textContent =
+        res.status === 429
+          ? '로그인 시도가 많아요. 5분 뒤 다시 시도하세요.'
+          : '관리자 비밀번호를 확인하세요.'
+      return
+    }
+    await load()
+  } catch {
+    el('message').textContent = '서버에 연결할 수 없습니다.'
+  } finally {
+    button.disabled = false
+  }
 }
-el('logout').onclick = () => location.reload()
+el('logout').onclick = async () => {
+  if (!online) return location.reload()
+  // 통신이 끊겨도 기록부터 가린다. 서버에서 로그아웃을 확인할 때까지 재시도할 수 있다.
+  ++seq
+  el('dashboard').hidden = true
+  try {
+    const res = await send('logout', {})
+    if (!res.ok) throw Error()
+    location.reload()
+  } catch {
+    el('message').textContent =
+      '서버 로그아웃을 완료하지 못했어요. 연결 후 다시 누르세요.'
+  }
+}
+if (online) load()
 el('search').onsubmit = (e) => {
   e.preventDefault()
   filter = el('filter').value.trim()
@@ -238,7 +300,7 @@ el('prev').onclick = () => {
   load()
 }
 el('refresh').onclick = load
-// 브라우저 뒤로가기로 잠금 이전 화면이 복원되는 경우에도 인증을 다시 요구한다.
+// 뒤로가기로 복원된 화면은 세션을 다시 확인한다.
 window.onpageshow = (e) => {
   if (e.persisted) location.reload()
 }
