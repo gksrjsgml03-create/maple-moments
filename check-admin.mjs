@@ -23,7 +23,9 @@ try {
   )
   assert.equal((await fetch(base + '/.env')).status, 404)
   await db.count('search')
+  assert.equal(await db.apiCount(), 0)
   await db.count('api')
+  assert.equal(await db.apiCount(), 1)
   await db.remember(
     'test',
     '새모험가',

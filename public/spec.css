@@ -263,3 +263,17 @@
     font-size: 14px;
   }
 }
+
+/* 집계값을 환산 결과와 구분한다. 작은 화면에서 넓은 전투력 숫자가 잘리지 않게 줄을 바꾼다. */
+#spec .peerPanel {
+  margin-bottom: 10px;
+  border-color: #398a88;
+  background: #0f293e;
+}
+#spec .peerPanel div {
+  margin: 8px 0;
+}
+#spec .peerPanel span {
+  color: #9debd8;
+  overflow-wrap: anywhere;
+}

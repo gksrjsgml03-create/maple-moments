@@ -115,6 +115,7 @@ export function estimate(model, job, power, cores) {
     converted: Math.round(model.converted * scale),
     hexaConverted: null,
     count: model.count,
+    ...(model.validation ? { validation: model.validation } : {}),
     outside: power < model.range[0] || power > model.range[1],
   }
   if (!cores || !Object.keys(cores).length) return result
@@ -128,4 +129,37 @@ export function estimate(model, job, power, cores) {
     model.hexaConverted * scale * Math.exp(growth),
   )
   return result
+}
+
+// 사용자에게 사용 권한이 있는 별도 평가 자료만 받는다. 입력값과 정답이 같은 행에서
+// 동시에 보정과 평가가 이루어지지 않도록 날짜가 달라도 같은 OCID는 거부한다.
+// 한 캐릭터가 여러 날짜를 제출해도 다른 캐릭터보다 더 큰 가중치를 받지 않는다.
+export function evaluateHoldout(model, training, tests) {
+  if (!tests.length) return null
+  const seen = new Set(training.map((s) => s.ocid))
+  const people = new Map()
+  for (const row of tests) {
+    if (!row.ocid || seen.has(row.ocid))
+      throw Error('훈련과 평가에 같은 캐릭터를 사용할 수 없어요.')
+    const result = estimate(model, row.job, row.power, row.cores)
+    if (
+      !result?.hexaConverted ||
+      !positive(row.converted) ||
+      !positive(row.hexaConverted)
+    )
+      throw Error('평가 기준값과 코어가 필요합니다.')
+    const value = people.get(row.ocid) ?? { item: 0, hexa: 0, n: 0 }
+    value.item +=
+      (100 * Math.abs(result.converted - row.converted)) / row.converted
+    value.hexa +=
+      (100 * Math.abs(result.hexaConverted - row.hexaConverted)) /
+      row.hexaConverted
+    value.n++
+    people.set(row.ocid, value)
+  }
+  const mean = (key) =>
+    [...people.values()].reduce((sum, x) => sum + x[key] / x.n, 0) / people.size
+  const item = mean('item'),
+    hexa = mean('hexa')
+  return { people: people.size, item, hexa, belowOne: item < 1 && hexa < 1 }
 }

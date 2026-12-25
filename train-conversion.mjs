@@ -5,7 +5,13 @@ import { createNexonClient } from './nexon.mjs'
 import { openStore, cachedApi } from './storage.mjs'
 import { readPower } from './power.mjs'
 import { classifyEquipment } from './loadout.mjs'
-import { coreFeatures, estimate, train } from './conversion.mjs'
+import { canCollect } from './job-baselines.mjs'
+import {
+  coreFeatures,
+  estimate,
+  train,
+  evaluateHoldout,
+} from './conversion.mjs'
 
 async function read(name, optional = false) {
   try {
@@ -20,10 +26,16 @@ const anchor = await read('scouter-reference', true)
 if (!Array.isArray(anchor)) samples.unshift(anchor)
 if (!samples.length || !process.env.NEXON_API_KEY)
   throw new Error('비교 자료와 넥슨 API 설정이 필요합니다.')
+// 380 기준의 독립 평가 파일은 훈련 입력과 분리해 관리한다. 자료가 없으면 결과도 비운다.
+const trainCount = samples.length
+samples.push(...(await read('validation-samples', true)))
+let calls = 0
 const db = await openStore()
 const api = cachedApi(
   createNexonClient(process.env.NEXON_API_KEY, {
     request: async (...args) => {
+      if (!canCollect(await db.apiCount(), calls++))
+        throw Error('검색용 호출량을 남기고 중단했습니다.')
       await db.count('api')
       return fetch(...args)
     },
@@ -88,11 +100,31 @@ try {
       verified.set(key, cores)
     }
     if (!groups.has(s.job)) groups.set(s.job, [])
-    groups.get(s.job).push({ ...s, ocid, cores })
+    groups.get(s.job).push({ ...s, ocid, cores, heldOut: i >= trainCount })
   }
   const models = []
-  for (const [job, rows] of groups) {
+  // 전직·닉네임 변경이 있더라도 평가 캐릭터를 다른 직업의 학습에 포함하지 않는다.
+  const training = [...groups.values()].flat().filter((r) => !r.heldOut)
+  for (const [job, all] of groups) {
+    const rows = all.filter((r) => !r.heldOut)
     const model = train(rows)
+    const validation = evaluateHoldout(
+      model,
+      training,
+      all.filter((r) => r.heldOut),
+    )
+    if (validation) {
+      model.validation = validation
+      console.log(
+        job,
+        '독립 평가',
+        validation.people,
+        '명 · 템/헥사 평균 절대 오차율',
+        validation.item.toFixed(3) + '%',
+        validation.hexa.toFixed(3) + '%',
+        validation.belowOne ? '두 지표 1% 미만' : '목표 미달',
+      )
+    } else console.log(job, '독립 평가 자료 없음')
     models.push(model)
     const people = new Set(rows.map((r) => r.ocid))
     const first = estimate(model, job, rows[0].power, rows[0].cores)

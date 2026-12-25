@@ -55,9 +55,22 @@ try {
   if (error.code !== 'ENOENT')
     console.warn('환산 모델을 읽지 못했어요. 보정 자료를 확인해 주세요.')
 }
+// 직업별 비교는 넥슨 실측 집계만 사용한다. 개인 식별자와 개별 표본 파일은 읽지 않는다.
+let baselines = new Map()
+try {
+  const saved = JSON.parse(
+    await readFile(
+      new URL('./.cache/job-baselines.json', import.meta.url),
+      'utf8',
+    ),
+  )
+  baselines = new Map(saved.map((g) => [g.job, g]))
+} catch (error) {
+  if (error.code !== 'ENOENT') console.warn('직업별 비교 자료를 읽지 못했어요.')
+}
 const retryAfter = createLimiter()
 const api = cachedApi(client, store),
-  specs = createSpecs(api, Date.now, models),
+  specs = createSpecs(api, Date.now, models, baselines),
   conversionLimit = createLimiter(),
   specLimit = createLimiter()
 const search = cacheSearch(

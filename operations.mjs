@@ -98,6 +98,14 @@ export async function operations(execute, query, postgres) {
       )
     },
     // 관리자 인증이 끝난 뒤만 호출한다. 압축 장비, 원본 식별자와 DB 접속 정보는 전송하지 않는다.
+    // 일괄 수집의 잔여 예산 검사에는 사람·장비 목록이 필요 없다. 오늘 실제 호출 수만 읽는다.
+    async apiCount() {
+      const row = await execute(
+        "SELECT hits FROM moments_counts WHERE day=$1 AND event='api'",
+        [today()],
+      )
+      return Number(row?.hits ?? 0)
+    },
     async report(filter, offset, selected) {
       await clean()
       const cutoff = Date.now() - lifetime

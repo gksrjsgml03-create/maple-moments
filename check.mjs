@@ -54,7 +54,20 @@ try {
       url.searchParams.get('tab') === 'conversion'
     )
       return route.fulfill({
-        json: { converted: 45678, hexaConverted: 43210, count: 3 },
+        json: {
+          converted: 45678,
+          hexaConverted: 43210,
+          count: 3,
+          peer: {
+            powerIndex: 120,
+            coreIndex: 105,
+            date: '2025-02-01',
+            count: 20,
+            medianPower: 2000000,
+            medianLevels: 100,
+            levels: 105,
+          },
+        },
       })
     if (url.pathname === '/api/spec')
       return route.fulfill({
@@ -75,6 +88,15 @@ try {
         r.attributes = { STR: 10000 + i, '크리티컬 데미지': 160 - i / 10 }
         r.specId = 'test'
       })
+      result.records.at(-1).peer = {
+        powerIndex: 120,
+        coreIndex: null,
+        date: '2025-02-01',
+        count: 20,
+        medianPower: 2000000,
+        medianLevels: 100,
+        levels: null,
+      }
       result.records.at(-1).conversion = {
         converted: 45678,
         hexaConverted: null,
@@ -191,8 +213,11 @@ try {
   assert.match(await p.innerText('#hint'), /7 \/ 7/)
   await p.click('#openSpec')
   await p.waitForFunction(() =>
-    document.querySelector('.conversionPanel')?.textContent.includes('43,210'),
+    document
+      .querySelector('.conversionPanel:not(.peerPanel)')
+      ?.textContent.includes('43,210'),
   )
+  assert.match(await p.innerText('.peerPanel'), /코어 지수 105/)
   assert.match(await p.innerText('article:nth-child(7) .compare'), /45,678/)
   assert.match(await p.innerText('#specBody'), /10,006/)
   assert.match(await p.innerText('#specBody'), /-0.1%p/)

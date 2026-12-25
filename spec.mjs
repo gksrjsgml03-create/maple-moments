@@ -1,3 +1,4 @@
+import { jobComparison } from './job-baselines.mjs'
 import { estimate, coreFeatures } from './conversion.mjs'
 // 카드에 보관할 능력치와, 사용자가 상세 탭을 열었을 때만 가져올 넥슨 자료를 분리한다.
 import { randomUUID, createHash } from 'node:crypto'
@@ -55,10 +56,15 @@ async function detail(api, record, tab) {
   }
   // 현재 카드로 이동했을 때만 코어를 조회한다. 성장 탭과 같은 날짜별 캐시를 사용한다.
   if (tab === 'conversion') {
-    if (!record.model)
+    if (!record.model && !record.baseline)
       throw new ServiceError('missing', '직업별 보정 자료가 없어요.')
     const raw = await read('character/hexamatrix')
-    return estimate(record.model, record.model.job, power, coreFeatures(raw))
+    const cores = coreFeatures(raw)
+    // 환산 학습값과 동직업 중앙값을 다른 키로 제공해 보정 표본 수와 혼동하지 않도록 한다.
+    const output = estimate(record.model, record.model?.job, power, cores) ?? {}
+    if (record.baseline)
+      output.peer = jobComparison(record.baseline, power, cores)
+    return output
   }
   if (tab === 'growth') {
     const [symbols, cores, hex] = await Promise.all(
@@ -262,7 +268,12 @@ async function detail(api, record, tab) {
 }
 
 // 검색 응답마다 수명이 제한된 조회 번호를 발급한다. 임의 날짜·경로로 외부 API 호출을 만들 수 없다.
-export function createSpecs(api, clock = Date.now, models = new Map()) {
+export function createSpecs(
+  api,
+  clock = Date.now,
+  models = new Map(),
+  baselines = new Map(),
+) {
   const records = new Map()
   return {
     register(ocid, card, items, fetchedAt) {
@@ -273,7 +284,11 @@ export function createSpecs(api, clock = Date.now, models = new Map()) {
       // 템환산은 추가 요청 없이 즉시 계산한다. 기준 자료·보스 전투력이 없는 카드는 공란이다.
       if (model && card.power > 0)
         card.conversion = estimate(model, card.job, card.power, null)
+      const baseline = baselines.get(card.job)
+      if (baseline && card.power > 0)
+        card.peer = jobComparison(baseline, card.power, null)
       records.set(id, {
+        baseline,
         model,
         ocid,
         date,
