@@ -11,7 +11,7 @@ const size = (n) =>
     ? (n / 1048576).toFixed(1) + ' MiB'
     : Math.ceil(n / 1024) + ' KiB'
 const stamp = (ms) =>
-  new Date(Number(ms) + 32400000).toISOString().slice(5, 16).replace('T', ' ')
+  new Date(Number(ms) + 32400000).toISOString().slice(5, 19).replace('T', ' ')
 const labels = {
   input: '잘못된 입력',
   missing: '기록 없음',
@@ -43,7 +43,32 @@ function metric(label, value, note) {
 function render(data) {
   el('login').hidden = true
   el('logout').hidden = el('dashboard').hidden = false
-  el('date').textContent = data.date + ' · KST'
+  el('source').textContent = data.production ? '운영 · Neon' : '개발 · 로컬'
+  el('date').textContent =
+    data.date + ' · ' + stamp(data.generated).slice(6) + ' KST'
+  // 넥슨 조회 시각이 없는 과거 자료를 검색 직후의 실시간 수치로 오해하지 않도록 한다.
+  el('summary').textContent =
+    '유효 캐시 ' +
+    number(data.cached) +
+    '건 · ' +
+    (data.recent.length
+      ? '닉네임 검색으로 내역을 좁힐 수 있어요.'
+      : '건별 기록이 아직 없습니다.')
+  el('recent').replaceChildren()
+  for (const r of data.recent)
+    line('recent', [
+      stamp(r.seen),
+      r.nickname,
+      r.fetched ? stamp(r.fetched) : r.day + ' 기록',
+      r.level
+        ? 'Lv. ' + r.level + ' / ' + (r.exp == null ? '—' : r.exp + '%')
+        : '—',
+      number(r.actual) +
+        ' · ' +
+        ({ boss: '보스', hunt: '사냥' }[r.role] || '미확인'),
+      number(r.shown),
+      r.calculated ? '추정' : r.source_day || '—',
+    ])
   for (const id of ['people', 'history', 'counts', 'stats'])
     el(id).replaceChildren()
   const days = {}
@@ -161,7 +186,7 @@ function render(data) {
 // 빠르게 여러 캐릭터를 눌러도 마지막으로 선택한 결과만 반영한다.
 async function load() {
   const id = ++seq
-  el('message').textContent = ''
+  el('message').textContent = '보고서 조회 중…'
   try {
     const res = await fetch('/report', {
       method: 'POST',
@@ -182,7 +207,10 @@ async function load() {
     }
     if (!res.ok) throw Error()
     const data = await res.json()
-    if (id === seq) render(data)
+    if (id === seq) {
+      render(data)
+      el('message').textContent = ''
+    }
   } catch {
     el('message').textContent = '관리자 서버와 DB 연결을 확인하세요.'
   }

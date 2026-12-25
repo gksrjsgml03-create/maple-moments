@@ -87,11 +87,18 @@ const renderCards = (() => {
       const r = rows[i] || end,
         prev = rows[i - 1],
         final = i === last
+      // 조회 완료 시각은 넥슨의 게임 내 갱신 시각이나 이전 보스 장비의 착용 시각과 다르다.
+      const checked =
+        r.live && data.fetchedAt
+          ? ' · ' +
+            new Date(data.fetchedAt + 9 * 3600000).toISOString().slice(11, 16) +
+            ' 조회 (KST)'
+          : ''
       const label = final
         ? data.partial
           ? '일부 기록 결산'
           : '성장 결산'
-        : (r.live ? '오늘 · ' : '') + r.date.replaceAll('-', ' . ')
+        : (r.live ? '오늘 · ' : '') + r.date.replaceAll('-', ' . ') + checked
       // 날짜가 같으면 새로운 실측이 없으므로 '이전 대비 0'도 생략한다.
       const diff =
         prev && dayOf(r) && dayOf(prev) && dayOf(r) !== dayOf(prev)
@@ -100,7 +107,11 @@ const renderCards = (() => {
       const info = r.calculated
         ? '보스 프리셋 ' + r.preset + '번 · 추정'
         : r.bossDate
-          ? (r.bossDate === r.date ? '당일 보스 최고' : '최근 보스') +
+          ? (r.currentBoss
+              ? '현재 보스'
+              : r.bossDate === r.date
+                ? '당일 보스 최고'
+                : '최근 보스') +
             ' · ' +
             r.bossDate +
             ' 착용'

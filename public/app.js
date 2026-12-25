@@ -69,7 +69,7 @@ async function start(period, requestedName = name, refreshToday = false) {
   const id = ++request
   loading = true
   updateRefresh()
-  notice('성장 기록과 보스 장비을 조회하고 있어요…', 0)
+  notice('성장 기록과 보스 장비를 조회하고 있어요…', 0)
   try {
     if (location.protocol === 'file:')
       throw Error('실제 조회는 API 키 설정 후 로컬 서버에서 이용해 주세요.')
@@ -115,7 +115,8 @@ async function start(period, requestedName = name, refreshToday = false) {
     availableAt =
       Date.now() + Math.max(0, (data.refreshAt ?? 0) - (data.serverNow ?? 0))
     // 갱신 직후 오늘 카드의 실제 보스 착용일을 안내한다.
-    render(data, refreshToday ? data.records.length - 1 : 0)
+    // 오늘 자료가 누락되면 최신 확인일로 이동하고 아래 안내에서 누락을 알린다.
+    render(data, data.records.length - 1)
     notice(
       data.partial
         ? '넥슨 호출 한도에 도달해 ' +
@@ -202,7 +203,7 @@ function render(data, index = 0) {
     .forEach((b) => b.classList.toggle('active', b.dataset.mode === mode))
 
   renderCards({ data, rows, stage, timeline, onSelect: go })
-  // 처음부터 보는 흐름을 유지하면서 마지막 일자 카드로 바로 이동할 수 있다.
+  // 과거 날짜를 보는 중에도 오늘 카드로 돌아올 수 있다.
   $('#today').disabled = !rows.at(-1)?.live
   if (!active) $('#sound').before(searchForm)
   searchInput.placeholder = '닉네임 검색'

@@ -1,4 +1,5 @@
 // HTTP 진입점. 로컬 설정과 공개 파일, 검색 서비스 연결만 담당한다.
+import { ownerReader, reportPath } from './owner-report.mjs'
 import { hosting, visitor, previewPage } from './hosting.mjs'
 import { createNexonClient } from './nexon.mjs'
 import { createSpecs } from './spec.mjs'
@@ -107,6 +108,9 @@ const files = {
   '/LICENSE.txt': 'LICENSE.txt',
   '/leaf.svg': 'leaf.svg',
 }
+// 일반 공개 파일과 분리된 서명 검증 전용 경로다. 인증 실패 시 보고서 존재도 노출하지 않는다.
+const owner = cloud && ownerReader(process.env.OWNER_PUBLIC_KEY, store)
+const reportLimit = createLimiter(Date.now, [[60000, 60]])
 const server = http.createServer(async (req, res) => {
   try {
     if (phone && !phone.allow(req, res, host + ':' + server.address().port))
@@ -119,6 +123,33 @@ const server = http.createServer(async (req, res) => {
         'Content-Security-Policy',
         "default-src 'self'; img-src 'self' data: https://open.api.nexon.com; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
       )
+      if (owner && req.url === reportPath && req.method === 'POST') {
+        res.setHeader('Cache-Control', 'no-store')
+        const signature = req.headers.authorization || ''
+        if (
+          !/^Signature [\w-]{86}$/.test(signature) ||
+          req.headers.origin ||
+          reportLimit(visitor(req, cloud))
+        )
+          return res.writeHead(404).end()
+        let body = ''
+        req.setEncoding('utf8')
+        for await (const part of req) {
+          body += part
+          if (body.length > 1024) return res.writeHead(413).end()
+        }
+        try {
+          const data = await owner(signature, body)
+          if (!data) return res.writeHead(404).end()
+          return res
+            .writeHead(200, {
+              'Content-Type': 'application/json; charset=utf-8',
+            })
+            .end(JSON.stringify(data))
+        } catch {
+          return res.writeHead(503).end()
+        }
+      }
       if (!['GET', 'HEAD'].includes(req.method))
         return res.writeHead(405, { Allow: 'GET, HEAD' }).end()
     }

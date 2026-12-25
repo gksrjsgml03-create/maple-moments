@@ -10,7 +10,7 @@
   <body>
     <!-- 인증 전에는 고정 문구만 보인다. 운영 데이터는 인증 후에만 별도로 읽는다. -->
     <header>
-      <strong><i>✦</i> Maple Moments</strong><span>로컬 관리자</span
+      <strong><i>✦</i> Maple Moments</strong><span id="source">PC 전용 관리자</span
       ><button hidden id="logout">잠그기</button>
     </header>
     <main>
@@ -37,6 +37,16 @@
           <button id="refresh">↻ 새로고침</button>
         </div>
         <div id="stats"></div>
+        <!-- 검색과 원본 조회 사이의 캐시 차이를 한눈에 확인하는 최근 완료 목록이다. -->
+        <section class="panel">
+          <h2>최근 검색 완료 내역</h2>
+          <p id="summary"></p>
+          <p>한국 시간 기준 · 최신 30건 · 29일 보관 · 같은 요청을 동시에 처리하면 한 건으로 표시합니다.</p>
+          <div class="scroll"><table>
+            <thead><tr><th>검색 완료</th><th>닉네임</th><th>넥슨 조회</th><th>레벨 / 경험치</th><th>실제 착용</th><th>카드 전투력</th><th>보스 기준일</th></tr></thead>
+            <tbody id="recent"></tbody>
+          </table></div>
+        </section>
         <div class="grid">
           <section class="panel">
             <div class="top">

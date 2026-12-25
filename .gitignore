@@ -29,3 +29,6 @@ node_modules/
 *.bundle
 Thumbs.db
 .DS_Store
+
+# 운영 보고서 서명용 개인키는 이 PC에만 보관한다.
+/.owner/

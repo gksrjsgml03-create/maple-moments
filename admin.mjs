@@ -4,6 +4,7 @@ import http from 'node:http'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
+import { productionReports } from './owner-report.mjs'
 import { openStore } from './storage.mjs'
 
 export function createAdmin(store) {
@@ -69,7 +70,11 @@ export function createAdmin(store) {
         q.get('key'),
       )
       // 한도는 사용자가 .env에 설정한 경우만 제공한다. 타 도구 사용량은 포함되지 않는다.
-      const limit = Number(process.env.NEXON_DAILY_LIMIT)
+      const limit = Number(
+        data.production
+          ? process.env.PRODUCTION_DAILY_LIMIT
+          : process.env.NEXON_DAILY_LIMIT,
+      )
       data.limit = Number.isSafeInteger(limit) && limit > 0 ? limit : null
       res
         .writeHead(200, { 'Content-Type': 'application/json' })
@@ -86,7 +91,10 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  const store = await openStore()
+  // 운영 조회 실패 시 로컬 통계를 운영 수치처럼 보여 주지 않는다.
+  const local = process.argv.includes('--local')
+  const store = local ? await openStore() : await productionReports()
+  console.log(local ? '로컬 개발 DB' : '운영 사이트 · Neon 읽기 전용')
   const { server, password } = createAdmin(store)
   server.on('close', () => store.close())
   server.listen(43210, '127.0.0.1', () => {

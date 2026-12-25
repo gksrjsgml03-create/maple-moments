@@ -1,4 +1,6 @@
 // 외부 API나 실제 DB를 건드리지 않고 로컬 인증, 조회 범위, 잠금 화면을 검사한다.
+import { generateKeyPairSync, sign } from 'node:crypto'
+import { ownerReader, reportPath } from './owner-report.mjs'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { chromium } from 'playwright-core'
@@ -41,6 +43,34 @@ try {
   )
   await db.dailyPower('test', today(), 'all', { power: 123456 })
   const report = await (await query(auth)).json()
+  // 일회용 테스트 키로 서명한 요청만 승인하고, 변조·재사용·만료된 요청은 거절한다.
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+  const pub = publicKey
+    .export({ type: 'spki', format: 'der' })
+    .toString('base64')
+  const read = ownerReader(pub, db, () => 200000)
+  const body = JSON.stringify({
+    at: 200000,
+    nonce: 'a'.repeat(32),
+    filter: '',
+    offset: 0,
+    selected: '',
+  })
+  const signed = (b) =>
+    'Signature ' +
+    sign(
+      null,
+      Buffer.from('https://maple-moments.onrender.com' + reportPath + '\n' + b),
+      privateKey,
+    ).toString('base64url')
+  assert.equal(ownerReader('', db), null)
+  assert.equal(await read('', body), null)
+  assert.equal(await read(signed(body), body + ' '), null)
+  const stale = body.replace('200000', '1000')
+  assert.equal(await read(signed(stale), stale), null)
+  assert.equal((await read(signed(body), body)).production, true)
+  assert.equal(await read(signed(body), body), null)
+  assert.equal(report.recent[0].actual, 123456)
   assert.equal(report.total, 1)
   assert.equal(report.counts.length, 2)
   assert.equal(report.records[0].peak, 123456)

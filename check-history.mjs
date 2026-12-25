@@ -18,8 +18,26 @@ import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { readPower, compare } from './power.mjs'
 import { refinePower } from './observed-power.mjs'
-import { createLimiter, refreshMs } from './search-policy.mjs'
+import { createLimiter, refreshMs, validateSnapshot } from './search-policy.mjs'
 
+// 직업이나 레벨이 서로 다를 때만 실패한다. 제공하지 않은 필드는 비교에서 제외한다.
+assert.throws(
+  () =>
+    validateSnapshot([{ character_level: 290 }, { character_level: 291 }, {}]),
+  /서로 달라/,
+)
+assert.throws(
+  () =>
+    validateSnapshot([
+      { character_class: '아델' },
+      null,
+      { character_class: '렌' },
+    ]),
+  /서로 달라/,
+)
+assert.doesNotThrow(() =>
+  validateSnapshot([{ character_level: 290 }, {}, { character_level: '290' }]),
+)
 const boundary = Date.parse('2024-04-01T02:00:00+09:00')
 // 동일 IP만 제한하고 창 경계에서 정확히 만료되는지 가짜 시계로 확인한다.
 let tick = 0
@@ -412,7 +430,14 @@ try {
   await store.close()
   store = await openStore({ file, url: null })
   const restarted = await observe(150, 1, '낮은 반지')
-  assert.equal(restarted.auto.power, 200)
+  // 최신 보스 장비가 낮아져도 카드만 최신값으로 바뀌고 일일 최고는 보존된다.
+  assert.equal(restarted.auto.power, 150)
+  assert.equal(restarted.auto.currentBoss, true)
+  assert.equal(
+    restarted.catalogue[restarted.auto.sets[0][0]].item_name,
+    '낮은 반지',
+  )
+  assert.equal((await store.dailyPower('test', dates[0], 'boss')).power, 200)
   // 다음 두 날이 사냥뿐이어도 원래 착용일과 당시 장비를 유지한다. 새 실측으로 저장하지 않는다.
   for (const day of dates.slice(1, 3)) {
     const saved = await observe(500, 2, '최고 반지', day)

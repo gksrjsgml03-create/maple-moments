@@ -162,6 +162,9 @@ async function dailyRecords(store, ocid, row, catalogue, previous) {
   }
   // 관리용 전체 최고값은 DB에만 남긴다. 이전 날짜의 값은 오늘의 실측으로 저장하지 않는다.
   const [, today] = await Promise.all([best('all', sample), best('boss', boss)])
+  // 일일 최고는 DB에 보존한다. 지금 보스 판정이 확실하면 오늘 카드만 최신 실착을 우선한다.
+  if (row.live && reliable(boss))
+    return { ...boss, date: row.date, currentBoss: true }
   return today ? { ...today, date: row.date } : prior
 }
 
@@ -228,6 +231,7 @@ function bossCard(row, boss, pack) {
     world,
     level,
     exp,
+    currentBoss: boss?.currentBoss === true,
     bossDate: boss?.date ?? null,
     calculated: boss?.calculated === true,
     support: boss?.support,
@@ -558,6 +562,8 @@ export function createLookup(
                 ? adminRow.support
                 : undefined,
           })),
+          cards.at(-1),
+          fetchedAt,
         )
       } catch {
         console.warn('관리자 검색 기록 저장 실패')

@@ -50,6 +50,15 @@ export async function operations(execute, query, postgres) {
   await execute(
     'CREATE INDEX IF NOT EXISTS moments_power_expiry ON moments_daily_power(expires)',
   )
+  // 검색 완료 시각과 실제 넥슨 조회 시각을 구별한다. 중복 검색 시 후자는 5분간 같을 수 있다.
+  // 닉네임이나 IP를 복제하지 않고 기존 캐릭터 키로 연결한다.
+  await execute(`CREATE TABLE IF NOT EXISTS moments_search_log(
+    seen BIGINT NOT NULL, character_key TEXT NOT NULL, fetched BIGINT,
+    day TEXT NOT NULL, level INTEGER, exp TEXT, actual BIGINT, role TEXT,
+    shown BIGINT, source_day TEXT, calculated INTEGER NOT NULL)`)
+  await execute(
+    'CREATE INDEX IF NOT EXISTS moments_search_time ON moments_search_log(seen)',
+  )
   let nextCleanup = 0
   // 시작 또는 DB 사용 시 시간당 한 번만 정리한다. 외부 네트워크 호출은 없다.
   async function clean() {
@@ -57,6 +66,9 @@ export async function operations(execute, query, postgres) {
     if (now < nextCleanup) return
     nextCleanup = now + 3600000
     await execute('DELETE FROM moments_daily_power WHERE expires<=$1', [now])
+    await execute('DELETE FROM moments_search_log WHERE seen<=$1', [
+      now - lifetime,
+    ])
     await execute('DELETE FROM moments_people WHERE seen<=$1', [now - lifetime])
     await execute('DELETE FROM moments_api_cache WHERE expires<=$1', [now])
   }
@@ -75,7 +87,17 @@ export async function operations(execute, query, postgres) {
         console.warn('관리 집계 저장 실패')
       }
     },
-    async remember(ocid, name, world, job, row, estimate, calculator) {
+    async remember(
+      ocid,
+      name,
+      world,
+      job,
+      row,
+      estimate,
+      calculator,
+      card,
+      fetchedAt,
+    ) {
       await clean()
       await execute(
         `INSERT INTO moments_people(character_key,nickname,world,job,seen,searches,latest_day,actual,estimate,preset,calculator)
@@ -96,6 +118,23 @@ export async function operations(execute, query, postgres) {
           JSON.stringify(calculator ?? null),
         ],
       )
+      await execute(
+        `INSERT INTO moments_search_log(seen,character_key,fetched,day,level,exp,actual,role,shown,source_day,calculated)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        [
+          Date.now(),
+          identity(ocid),
+          row.live ? (fetchedAt ?? null) : null,
+          row.date,
+          row.level ?? null,
+          row.exp ?? null,
+          row.power ?? null,
+          row.role ?? null,
+          card?.power ?? null,
+          card?.bossDate ?? null,
+          card?.calculated ? 1 : 0,
+        ],
+      )
     },
     // 관리자 인증이 끝난 뒤만 호출한다. 압축 장비, 원본 식별자와 DB 접속 정보는 전송하지 않는다.
     // 일괄 수집의 잔여 예산 검사에는 사람·장비 목록이 필요 없다. 오늘 실제 호출 수만 읽는다.
@@ -107,7 +146,7 @@ export async function operations(execute, query, postgres) {
       return Number(row?.hits ?? 0)
     },
     async report(filter, offset, selected) {
-      await clean()
+      // 보고서 경로는 읽기 전용이다. 만료 자료는 조건으로 제외하고 정리는 저장 경로가 맡는다.
       const cutoff = Date.now() - lifetime
       const where = ' WHERE seen>$1 AND nickname LIKE $2'
       const params = [cutoff, '%' + filter + '%']
@@ -140,6 +179,17 @@ export async function operations(execute, query, postgres) {
             [key, Date.now()],
           )
         : []
+      // 최근 완료한 30건만 표시한다. 검색창 필터는 캐릭터 목록과 같은 조건이다.
+      const recent = await query(
+        `SELECT p.nickname,l.seen,l.fetched,l.day,l.level,l.exp,l.actual,l.role,l.shown,l.source_day,l.calculated
+        FROM moments_search_log l JOIN moments_people p ON p.character_key=l.character_key
+        WHERE l.seen>$1 AND p.nickname LIKE $2 ORDER BY l.seen DESC LIMIT 30`,
+        params,
+      )
+      const cache = await execute(
+        'SELECT count(*) AS n FROM moments_api_cache WHERE expires>$1',
+        [Date.now()],
+      )
       const counts = await query(
         'SELECT * FROM moments_counts WHERE day>=$1 ORDER BY day DESC',
         [
@@ -150,6 +200,9 @@ export async function operations(execute, query, postgres) {
       )
       return {
         date: today(),
+        generated: Date.now(),
+        recent,
+        cached: Number(cache.n),
         engine: postgres ? 'PostgreSQL' : 'SQLite',
         bytes: Number(db.bytes),
         power,
