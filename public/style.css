@@ -750,3 +750,8 @@ nav form button svg {
     font-size: 16px;
   }
 }
+
+/* 첫 공개 시 서비스 키 준비 안내. 최대 폭과 여백은 여기서 조절한다. */
+.launchNote {margin:4vh auto 0;display:grid;gap:10px;max-width:min(88vw,470px);padding:20px 24px;border:1px solid #bdc8ff66;border-radius:16px;background:#0c1335d9;line-height:1.6;word-break:keep-all}
+.launchNote b {font:18px pixel;color:#ffcc78}
+.launchNote small {color:#b3c1e1;font-size:11px}

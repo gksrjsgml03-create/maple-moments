@@ -17,7 +17,8 @@ export async function openStore({ url = process.env.DATABASE_URL, file } = {}) {
     const pool = new Pool({
       connectionString: url,
       max: 4,
-      connectionTimeoutMillis: 3000,
+      // 무료 운영 DB가 유휴 상태에서 깨어나는 시간도 기다린다. 단위는 밀리초다.
+      connectionTimeoutMillis: process.env.RENDER === 'true' ? 12000 : 3000,
       query_timeout: 5000,
     })
     pool.on('error', () =>

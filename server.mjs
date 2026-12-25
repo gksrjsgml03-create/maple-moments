@@ -1,4 +1,5 @@
 // HTTP 진입점. 로컬 설정과 공개 파일, 검색 서비스 연결만 담당한다.
+import { hosting, visitor, previewPage } from './hosting.mjs'
 import { createNexonClient } from './nexon.mjs'
 import { createSpecs } from './spec.mjs'
 import { createLookup, recordDates } from './history.mjs'
@@ -19,11 +20,13 @@ const statuses = {
   upstream: 502,
   config: 503,
 }
-const key = process.env.NEXON_API_KEY
+const phoneMode = process.argv.includes('--phone')
+const { cloud, preview, port: configuredPort } = hosting(process.env, phoneMode)
+const key = process.env.NEXON_API_KEY?.trim()
 
-// DB 연결 실패가 캐릭터 검색까지 중단시키지 않도록 메모리 모드로 복구한다.
+// 로컬은 메모리로 복구한다. 공개 검색은 DB가 연결되어야 시작하고, 소개 화면은 DB가 필요 없다.
 let store
-if (process.env.CACHE_MODE !== 'memory') {
+if (!preview && process.env.CACHE_MODE !== 'memory') {
   try {
     store = await openStore()
     console.log(
@@ -31,6 +34,8 @@ if (process.env.CACHE_MODE !== 'memory') {
       process.env.DATABASE_URL ? 'PostgreSQL' : 'SQLite',
     )
   } catch {
+    if (cloud)
+      throw Error('운영 DB 연결 실패 · DATABASE_URL과 접속 권한을 확인하세요.')
     console.warn('DB 캐시 연결 실패 · 메모리 캐시만 사용합니다.')
   }
 }
@@ -69,6 +74,11 @@ try {
   if (error.code !== 'ENOENT') console.warn('직업별 비교 자료를 읽지 못했어요.')
 }
 const retryAfter = createLimiter()
+// 프록시 식별자가 바뀌어도 전체 요청 상한을 둔다. 단일 무료 서버의 메모리를 보호한다.
+const overallLimit = createLimiter(Date.now, [
+  [60000, 120],
+  [600000, 600],
+])
 const api = cachedApi(client, store),
   specs = createSpecs(api, Date.now, models, baselines),
   conversionLimit = createLimiter(),
@@ -102,6 +112,26 @@ const server = http.createServer(async (req, res) => {
     if (phone && !phone.allow(req, res, host + ':' + server.address().port))
       return
     const { pathname, searchParams: q } = new URL(req.url, 'http://localhost')
+    if (cloud) {
+      res.setHeader('X-Content-Type-Options', 'nosniff')
+      res.setHeader('Referrer-Policy', 'no-referrer')
+      res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'self'; img-src 'self' data: https://open.api.nexon.com; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+      )
+      if (!['GET', 'HEAD'].includes(req.method))
+        return res.writeHead(405, { Allow: 'GET, HEAD' }).end()
+    }
+    // 상태 확인이 무료 DB를 계속 깨우거나 넥슨 호출량을 쓰지 않도록 외부 요청은 하지 않는다.
+    if (pathname === '/healthz')
+      return res
+        .writeHead(200, {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-store',
+        })
+        .end(JSON.stringify({ status: preview ? 'preview' : 'ok' }))
+    if (preview && pathname.startsWith('/api'))
+      throw new ServiceError('config', '캐릭터 검색을 준비하고 있어요.')
     // 원본 파일이나 .env에 접근하는 경로는 열지 않는다.
     if (pathname.startsWith('/portrait/')) {
       const result = await portrait(pathname.slice(10))
@@ -116,13 +146,13 @@ const server = http.createServer(async (req, res) => {
       res.setHeader('Cache-Control', 'no-store')
       // 검색 대기열과 DB·넥슨 호출보다 먼저 제한한다. 스트림도 시작 전에 429를 받는다.
       const detail = pathname === '/api/spec'
-      const wait = (
-        detail
+      const wait =
+        (cloud && overallLimit('all')) ||
+        (detail
           ? q.get('tab') === 'conversion'
             ? conversionLimit
             : specLimit
-          : retryAfter
-      )(req.socket.remoteAddress)
+          : retryAfter)(visitor(req, cloud))
       if (wait) {
         res.writeHead(429, { 'Retry-After': String(wait) })
         return res.end(
@@ -157,7 +187,17 @@ const server = http.createServer(async (req, res) => {
     }
     if (!Object.hasOwn(files, pathname)) return res.writeHead(404).end()
     const file = files[pathname]
-    const body = await readFile(new URL('./public/' + file, import.meta.url))
+    let body = await readFile(new URL('./public/' + file, import.meta.url))
+    if (preview && pathname === '/') body = previewPage(body.toString('utf8'))
+    if (cloud)
+      res.setHeader(
+        'Cache-Control',
+        pathname === '/'
+          ? 'no-cache'
+          : /\.(woff2|png|svg)$/.test(pathname)
+            ? 'public, max-age=86400'
+            : 'public, max-age=0, must-revalidate',
+      )
     res.writeHead(200, {
       'Content-Type': {
         html: 'text/html; charset=utf-8',
@@ -204,13 +244,13 @@ const server = http.createServer(async (req, res) => {
   }
 })
 
-// 평소에는 로컬 전용이다. 명시적으로 휴대폰 모드를 켠 경우에만 사설 주소 하나에서 연다.
-const phone = process.argv.includes('--phone') ? createPhoneGate() : null
-const host = phone ? phoneAddress() : '127.0.0.1'
-let port = Number(process.env.PORT || 3210)
+// Render 컨테이너에서만 전체 인터페이스에 바인딩한다. PC에서는 기본 루프백 주소를 유지한다.
+const phone = phoneMode ? createPhoneGate() : null
+const host = cloud ? '0.0.0.0' : phone ? phoneAddress() : '127.0.0.1'
+let port = configuredPort
 const limit = Math.min(port + 20, 65535)
 server.on('error', (error) => {
-  if (error.code === 'EADDRINUSE' && port < limit) {
+  if (!cloud && error.code === 'EADDRINUSE' && port < limit) {
     console.log(`${port}번 포트가 사용 중이라 다음 포트로 연결합니다.`)
     server.listen(++port, host)
     return
@@ -219,6 +259,12 @@ server.on('error', (error) => {
   process.exitCode = 1
 })
 server.on('listening', () => {
+  if (cloud) {
+    console.log(
+      preview ? '공개 소개 화면 준비 완료' : '공개 검색 서버 준비 완료',
+    )
+    return
+  }
   if (phone)
     console.log(
       '같은 와이파이에서 아래 주소를 여세요. 휴대폰 접속 번호  ' + phone.pin,
@@ -235,5 +281,7 @@ server.on('listening', () => {
 })
 server.on('close', () => store?.close())
 server.listen(port, host)
+// 배포를 교체할 때 처리 중인 검색 응답을 마치고 DB 연결을 닫는다.
+if (cloud) process.once('SIGTERM', () => server.close())
 // 실데이터 확인 스크립트는 임시 포트에 연 이 서버만 종료한다.
 export { server }

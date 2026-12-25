@@ -1,15 +1,15 @@
 // 검색 요청 한도와 캐릭터 데이터의 유효시간은 별개다.
-// 로그인 계정이 없으므로 연결 IP를 사용한다. 검증되지 않은 전달 헤더는 읽지 않는다.
+// 연결 환경에서 고른 IP 또는 전체 서버 키로 요청을 제한한다.
 import { createHash } from 'node:crypto'
 import { readPower } from './power.mjs'
 
 // 각 구간의 끝에서 요청이 몰리지 않도록 최근 요청 시각만 보관한다.
 // 한도 조절은 아래 [밀리초, 허용 횟수] 두 쌍을 수정한다.
-const windows = [
+const defaultWindows = [
   [60000, 10],
   [600000, 30],
 ]
-export function createLimiter(clock = Date.now) {
+export function createLimiter(clock = Date.now, windows = defaultWindows) {
   const clients = new Map()
   const horizon = windows.at(-1)[0]
   let sweep = 0
