@@ -227,3 +227,39 @@
   color: #28314d;
   font-size: 10px;
 }
+
+/* 기존 카드의 한 줄 폭을 유지하고 상세 창에서는 380 기준과 증감을 함께 표시한다. */
+.compare.conversionStrip span {
+  background: #192550;
+  color: #ffdf98;
+  white-space: nowrap;
+}
+.compare.conversionStrip span + span {
+  color: #9deaff;
+}
+#spec .conversionPanel {
+  padding: 12px;
+  background: #101938;
+  border: 1px solid #546390;
+  border-radius: 12px;
+}
+#spec .conversionPanel div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  color: #ffda8c;
+  font-size: 17px;
+  font-weight: bold;
+  margin-bottom: 6px;
+}
+#spec .conversionPanel span + span {
+  color: #96edff;
+}
+#spec .conversionPanel span small {
+  display: block;
+}
+@media (max-width: 520px) {
+  #spec .conversionPanel div {
+    font-size: 14px;
+  }
+}

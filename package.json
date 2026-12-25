@@ -4,7 +4,8 @@
   "scripts": {
     "phone": "node --env-file-if-exists=.env server.mjs --phone",
     "admin": "node --env-file-if-exists=.env admin.mjs",
-    "test": "node check-server.mjs && node check-admin.mjs && node check.mjs",
+    "train:conversion": "node --env-file=.env train-conversion.mjs",
+    "test": "node check-conversion.mjs && node check-server.mjs && node check-admin.mjs && node check.mjs",
     "start": "node --env-file-if-exists=.env server.mjs",
     "test:server": "node check-server.mjs && node check-history.mjs",
     "test:live": "node --env-file=.env check-gear.mjs"

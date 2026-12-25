@@ -41,9 +41,24 @@ const client = createNexonClient(key, {
     return fetch(...args)
   },
 })
+// 로컬에서 검증한 직업별 계수만 읽는다. 보정 파일이 없는 새 설치에서도 검색은 가능하다.
+let models = new Map()
+try {
+  const saved = JSON.parse(
+    await readFile(
+      new URL('./.cache/conversion.json', import.meta.url),
+      'utf8',
+    ),
+  )
+  models = new Map(saved.map((m) => [m.job, m]))
+} catch (error) {
+  if (error.code !== 'ENOENT')
+    console.warn('환산 모델을 읽지 못했어요. 보정 자료를 확인해 주세요.')
+}
 const retryAfter = createLimiter()
 const api = cachedApi(client, store),
-  specs = createSpecs(api),
+  specs = createSpecs(api, Date.now, models),
+  conversionLimit = createLimiter(),
   specLimit = createLimiter()
 const search = cacheSearch(
   createLookup(api, registerAvatar, store, Date.now, specs.register),
@@ -51,6 +66,7 @@ const search = cacheSearch(
   { ttl: 0 },
 )
 const files = {
+  '/conversion.js': 'conversion.js',
   '/spec.js': 'spec.js',
   '/spec.css': 'spec.css',
   '/mobile.css': 'mobile.css',
@@ -87,7 +103,13 @@ const server = http.createServer(async (req, res) => {
       res.setHeader('Cache-Control', 'no-store')
       // 검색 대기열과 DB·넥슨 호출보다 먼저 제한한다. 스트림도 시작 전에 429를 받는다.
       const detail = pathname === '/api/spec'
-      const wait = (detail ? specLimit : retryAfter)(req.socket.remoteAddress)
+      const wait = (
+        detail
+          ? q.get('tab') === 'conversion'
+            ? conversionLimit
+            : specLimit
+          : retryAfter
+      )(req.socket.remoteAddress)
       if (wait) {
         res.writeHead(429, { 'Retry-After': String(wait) })
         return res.end(

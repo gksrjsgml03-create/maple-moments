@@ -48,6 +48,14 @@ try {
   // 실제 서비스에는 예시 진입점을 두지 않고 브라우저 테스트 안에서만 HTTP 응답을 대체한다.
   await p.route('http://moments.test/**', (route) => {
     const url = new URL(route.request().url())
+    // 가상 환산 모델이 활성화된 마지막 카드의 지연 로딩을 확인한다.
+    if (
+      url.pathname === '/api/spec' &&
+      url.searchParams.get('tab') === 'conversion'
+    )
+      return route.fulfill({
+        json: { converted: 45678, hexaConverted: 43210, count: 3 },
+      })
     if (url.pathname === '/api/spec')
       return route.fulfill({
         json: {
@@ -67,6 +75,11 @@ try {
         r.attributes = { STR: 10000 + i, '크리티컬 데미지': 160 - i / 10 }
         r.specId = 'test'
       })
+      result.records.at(-1).conversion = {
+        converted: 45678,
+        hexaConverted: null,
+        count: 3,
+      }
       // 주간은 진행 상황이 있는 스트림, 연간은 일반 JSON을 사용해 두 경로를 모두 검증한다.
       if (url.searchParams.get('period') === 'year')
         return route.fulfill({ json: result })
@@ -177,6 +190,10 @@ try {
   await p.click('#today')
   assert.match(await p.innerText('#hint'), /7 \/ 7/)
   await p.click('#openSpec')
+  await p.waitForFunction(() =>
+    document.querySelector('.conversionPanel')?.textContent.includes('43,210'),
+  )
+  assert.match(await p.innerText('article:nth-child(7) .compare'), /45,678/)
   assert.match(await p.innerText('#specBody'), /10,006/)
   assert.match(await p.innerText('#specBody'), /-0.1%p/)
   // 외부 참고 점수는 별도 영역에만 나타나야 한다. 날짜가 다르면 이전 값도 제거한다.
@@ -192,13 +209,11 @@ try {
     }
   })
   const upload = async (x) =>
-    p
-      .locator('#spec input')
-      .setInputFiles({
-        name: 'sample.json',
-        mimeType: 'application/json',
-        buffer: Buffer.from(JSON.stringify(x)),
-      })
+    p.locator('#spec input').setInputFiles({
+      name: 'sample.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(x)),
+    })
   await p.click('#spec summary')
   await upload(reference)
   await p.waitForSelector('.specRef .specGrid')

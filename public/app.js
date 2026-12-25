@@ -225,6 +225,8 @@ function go(n, immediate = false) {
   // 첫날·결산에서 바깥으로 더 스크롤해도 장비가 다시 나타나는 효과를 반복하지 않는다.
   if (previous === dest && !immediate) return
   scene.move(dest, immediate)
+  // 선택된 카드와 비교 대상만 계산한다. 결산은 첫날과 마지막 날을 비교한다.
+  conversions.show(rows,stage,dest)
   gearUI.update({
     row: rows[dest],
     catalogue: current.catalogue,

@@ -4,7 +4,7 @@ const openCharacterSpec = (() => {
     nav = modal.querySelector('nav'),
     body = modal.querySelector('#specBody')
   const labels = {
-    stats: '능력치',
+    stats: '환산·능력치',
     gear: '장비',
     buff: '프리셋',
     sets: '세트·펫',
@@ -188,6 +188,7 @@ const openCharacterSpec = (() => {
           row.attributeDate +
           ' 실측을 참고하세요.',
       )
+    conversions.panel(body,row,prev)
     reference(body, data, row)
     if (row.calculated)
       add(
