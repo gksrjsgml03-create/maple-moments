@@ -10,7 +10,6 @@ import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { readPower, compare } from './power.mjs'
 import { refinePower } from './observed-power.mjs'
-import presets from './public/presets.js'
 import { createLimiter, refreshMs } from './search-policy.mjs'
 
 const boundary = Date.parse('2024-04-01T02:00:00+09:00')
@@ -47,6 +46,7 @@ assert.equal(allow('가'), 0)
           preset_no: 1,
           item_equipment: [
             { item_equipment_slot: '무기', item_name: '무기' + version },
+            { item_equipment_slot: '반지1', item_name: '컨티뉴어스 링' },
           ],
         }
       return {}
@@ -116,7 +116,9 @@ for (const annual of [false, true]) {
   assert.equal(calls, annual ? 53 : 29)
   assert.equal(records.length, annual ? 13 : 7)
   for (const row of records) {
-    assert.equal(row.power, 123456)
+    // 전투력만 있고 보스 판정 근거가 없는 날짜는 공개 수치를 비운다.
+    assert.equal(row.power, null)
+    assert.equal(row.bossDate, null)
     assert.ok(!('powers' in row) && !('references' in row))
     for (const key of ['stats', 'cores', 'conversion']) assert.ok(!(key in row))
   }
@@ -299,7 +301,7 @@ try {
   }
   // 서버를 다시 띄워도 5분 안에는 이전 원본을 공유하므로 각 관측은 5분씩 띄운다.
   let observedAt = boundary
-  const observe = async (power, preset, name) => {
+  const observe = async (power, preset, name, day = dates[0]) => {
     observedAt += refreshMs
     const ring = {
       item_name: name,
@@ -328,18 +330,15 @@ try {
       () => null,
       store,
       () => observedAt,
-    )('테스트', [dates[0]], (event) => events.push(event))
+    )('테스트', [day], (event) => events.push(event))
     assert.doesNotMatch(
       JSON.stringify([events, data]),
       /"(calculator|powers|references|estimated|estimate)"/,
     )
-    const pick = (mode) => presets.select(data, mode).rows[0]
-    return {
-      auto: pick('auto'),
-      peak: pick('peak'),
-      current: pick('0'),
-      catalogue: data.catalogue,
-    }
+    // 로딩 중과 최종 응답 어디에도 사냥 원본·미착용 목록이 없어야 한다.
+    assert.ok(events.every((e) => !e.preview || !('power' in e.preview)))
+    assert.doesNotMatch(JSON.stringify(data), /사냥 반지|"hunt"|"roles"|"peak"/)
+    return { auto: data.records[0], catalogue: data.catalogue }
   }
   // 이전 판정에서 잘못 보스로 저장한 고점이 새 판정의 실측을 막으면 안 된다.
   await store.dailyPower('test', dates[0], 'boss', {
@@ -350,8 +349,8 @@ try {
   const initial = await observe(100, 2, '미착용')
   // 월드가 빠진 응답도 관리자 목록에 남아야 한다.
   assert.equal((await store.report('테스트', 0)).total, 1)
-  assert.equal(initial.auto.power, 100)
-  assert.equal(initial.auto.role, 'hunt')
+  assert.equal(initial.auto.power, null)
+  assert.deepEqual(initial.catalogue, [])
   const person = (await store.report('테스트', 0)).people[0]
   assert.ok(person.estimate > 100)
   assert.equal(JSON.parse(person.calculator)[0].power, person.estimate)
@@ -359,29 +358,40 @@ try {
     JSON.stringify(initial),
     /"(calculator|powers|references|estimated)"/,
   )
-  assert.equal(initial.peak.power, 100)
+  assert.equal((await store.dailyPower('test', dates[0], 'all')).power, 100)
   observedAt -= 1
   const cached = await observe(999, 1, '만료 직전')
-  assert.equal(cached.current.power, 100)
+  assert.equal(cached.auto.power, null)
   observedAt -= refreshMs - 1
   await observe(200, 1, '최고 반지')
   const later = await observe(300, 2, '다른 반지')
   assert.equal(later.auto.power, 200)
-  assert.equal(later.auto.source, 'boss')
+  assert.equal(later.auto.bossDate, dates[0])
   assert.equal((await store.priorBoss('test', dates[1])).power, 200)
   assert.equal(await store.priorBoss('test', dates[0]), null)
   assert.equal(await store.priorBoss('other', dates[1]), null)
   assert.equal(later.catalogue[later.auto.sets[0][0]].item_name, '최고 반지')
-  assert.equal(later.peak.power, 300)
-  assert.equal(later.current.power, 300)
+  assert.equal((await store.dailyPower('test', dates[0], 'all')).power, 300)
   assert.equal(await store.dailyPower('test', dates[1], 'all'), null)
   assert.equal(await store.dailyPower('other', dates[0], 'all'), null)
   await store.close()
   store = await openStore({ file, url: null })
   const restarted = await observe(150, 1, '낮은 반지')
   assert.equal(restarted.auto.power, 200)
-  assert.equal(restarted.peak.power, 300)
-  assert.equal(restarted.current.power, 150)
+  // 다음 두 날이 사냥뿐이어도 원래 착용일과 당시 장비를 유지한다. 새 실측으로 저장하지 않는다.
+  for (const day of dates.slice(1, 3)) {
+    const saved = await observe(500, 2, '미착용', day)
+    assert.equal(saved.auto.power, 200)
+    assert.equal(saved.auto.bossDate, dates[0])
+    assert.equal(saved.catalogue[saved.auto.sets[0][0]].item_name, '최고 반지')
+    assert.equal(await store.dailyPower('test', day, 'boss'), null)
+  }
+  // 낮은 전투력이어도 더 최근에 보스로 착용한 세팅을 우선한다.
+  await observe(160, 1, '최근 반지', dates[3])
+  const recent = await observe(600, 2, '미착용', dates[4])
+  assert.equal(recent.auto.bossDate, dates[3])
+  assert.equal(recent.auto.power, 160)
+  assert.equal(recent.catalogue[0].item_name, '최근 반지')
   console.log('PASS  일일 실측 최고와 보스 최고 분리, 장비 복원 및 재시작')
   assert.deepEqual(await read(cachedApi(api, store)), { 번호: 1 })
   assert.equal(requests, 1)
@@ -447,10 +457,6 @@ refinePower(today, gear, [
 assert.equal(today.powers[0], 310000)
 refinePower(today, gear, [observed])
 assert.deepEqual(today.powers, [420000, 500000, null])
-const auto = (row) =>
-  presets.select({ records: [row], catalogue: [boss, farm] }, 'auto').rows[0]
-assert.equal(auto(today).power, 500000)
-assert.equal(presets.select({ records: [today] }, '1').rows[0].power, null)
 // 1번은 사냥, 2번은 전투 잠재 우세, 3번은 예비 반지뿐이라 판정에 쓰지 않는다.
 const special = { item_equipment_slot: '반지1', item_name: '리스트레인트 링' }
 const spare = { ...special, item_equipment_slot: '예비 특수 반지' }
@@ -475,12 +481,4 @@ const past = Array.from({ length: 8 }, (_, i) => ({
 const moved = { preset: 3, sets: [[0, 1, 2, 3, 4, 5, 6, 8], [], [], []] }
 assert.equal(classify(moved, [...past, boss]).role, 'unknown')
 assert.equal(classify(moved, [...past, boss], past).role, 'boss')
-// 보스 장비를 식별하지 못한 날도 착용 목록과 실제 수치를 유지하고 기준을 구분한다.
-const fallback = auto({ ...today, sets: [[1], [], [1], []] })
-assert.equal(fallback.power, today.power)
-assert.ok(fallback.actual && fallback.fallback && !fallback.automatic)
-assert.equal(
-  auto({ ...today, preset: 1, sets: [[0], [0], [1], []] }).power,
-  500000,
-)
-console.log('PASS  보스 판별, 과거 착용 근거, 사냥 전용 및 실제 착용 우선')
+console.log('PASS  보스 판별과 과거 착용 근거')

@@ -32,10 +32,10 @@ try {
   await page.fill('input', '아델')
   await page.press('input', 'Enter')
   await page.waitForSelector('article:first-child .portrait canvas')
-  // 기본 화면의 고정 번호와 두 가지 추가 아이콘부터 점검한다.
-  const chosen = await page.locator('#preset option:checked').innerText()
-  assert.match(chosen, /보스 자동|세팅 추적|보스 최고|자동 · 실제 착용/)
-  console.log(chosen)
+  // 보스 기록이 있는 첫 카드로 이동한다. 사냥 장비로 아이콘 검사를 대신하지 않는다.
+  const first = await page.evaluate(() => rows.findIndex((r) => r.bossDate))
+  assert.ok(first >= 0, '보스 착용 표본이 필요합니다.')
+  await page.evaluate((i) => go(i, true), first)
   for (const slot of ['칭호', '안드로이드']) {
     await page.waitForSelector('#gearDock [data-slot="' + slot + '"] img', {
       timeout: 6000,
@@ -45,20 +45,20 @@ try {
     await page.keyboard.press('Escape')
   }
   await page.screenshot({ path: 'fixed-gear.jpg', quality: 92 })
-  await page.selectOption('#preset', '0')
   const cards = await page
     .locator('article:not(:last-child)')
     .evaluateAll((nodes) =>
       nodes.map((n) => ({
-        day: n
-          .querySelector('small')
-          .textContent.replace('오늘 · ', '')
-          .replaceAll(' . ', '-'),
+        day: n.dataset.bossDate,
         power: n.querySelector('.power b').textContent,
       })),
     )
   assert.equal(cards.length, 7)
   for (const card of cards) {
+    if (!card.day) {
+      assert.equal(card.power, '—')
+      continue
+    }
     const match = card.power
       .replaceAll(',', '')
       .match(/^(?:(\d+)억\s*)?(?:(\d+)만\s*)?(\d+)?$/)
@@ -94,15 +94,18 @@ try {
   await page.screenshot({ path: 'options.jpg', quality: 92 })
   console.log('PASS  실제 장비 아이콘 및 무기 옵션')
   await page.keyboard.press('Escape')
-  await page.selectOption('#preset', 'auto')
-  await page.click('#timeline button:last-child')
-  await page.waitForFunction(
-    () => document.querySelector('article:last-child').style.opacity === '1',
-  )
-  await page.click('#gearDock .gearPanel:first-child [data-slot="무기"]')
-  await page.waitForSelector('.gearColumn:last-child .summary img')
-  assert.equal(await page.locator('.gearColumn .summary img').count(), 2)
-  await page.screenshot({ path: 'gear-pair.jpg', quality: 92 })
+  if (!cards[0].day) {
+    console.log('첫날 보스 기록이 없어 양쪽 비교 생략')
+  } else {
+    await page.click('#timeline button:last-child')
+    await page.waitForFunction(
+      () => document.querySelector('article:last-child').style.opacity === '1',
+    )
+    await page.click('#gearDock .gearPanel:first-child [data-slot="무기"]')
+    await page.waitForSelector('.gearColumn:last-child .summary img')
+    assert.equal(await page.locator('.gearColumn .summary img').count(), 2)
+    await page.screenshot({ path: 'gear-pair.jpg', quality: 92 })
+  }
 } finally {
   await browser?.close()
   server.close()

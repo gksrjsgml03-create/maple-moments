@@ -1,4 +1,4 @@
-// 카드 전용 표시 계층. 프리셋 선택과 화면 이동은 호출자가 담당한다.
+// 카드 전용 표시 계층. 서버에서 받은 보스 착용일과 카드 날짜를 구분해 표시한다.
 const renderCards = (() => {
   // 만 단위로 나누고 빈 단위는 건너뛴다. 0과 데이터 없음은 다르게 표시한다.
   function fmt(n) {
@@ -48,22 +48,28 @@ const renderCards = (() => {
     const last = rows.length
     const first = rows[0],
       end = rows.at(-1)
-    const valid = rows.filter((r) => Number.isFinite(r.power))
+    // 여러 카드에서 같은 착용일을 재사용해도 결산은 해당 원본을 한 번만 센다.
+    const valid = [
+      ...new Map(
+        rows
+          .filter((r) => r.bossDate && Number.isFinite(r.power))
+          .map((r) => [r.bossDate, r]),
+      ).values(),
+    ]
     const total =
-      rows.length > 1 && first.power != null && end.power != null
-        ? signed(end.power - first.power)
+      valid.length > 1
+        ? signed(valid.at(-1).power - valid[0].power)
         : '비교 기록 부족'
-
     stage.replaceChildren()
     timeline.replaceChildren()
-    const powers = rows.map((r) => r.power).filter(Number.isFinite)
+    const powers = valid.map((r) => r.power)
     const min = Math.min(...powers),
       range = Math.max(...powers) - min || 1
-    const bars = rows
+    const bars = valid
       .map(
         (r) =>
           '<i title="' +
-          r.date +
+          r.bossDate +
           ' · ' +
           fmt(r.power) +
           '" style="height:' +
@@ -82,44 +88,27 @@ const renderCards = (() => {
           ? '일부 기록 결산'
           : '성장 결산'
         : (r.live ? '오늘 · ' : '') + r.date.replaceAll('-', ' . ')
+      // 날짜가 같으면 새로운 실측이 없으므로 '이전 대비 0'도 생략한다.
       const diff =
-        r.power != null && prev?.power != null
+        r.bossDate && prev?.bossDate && r.bossDate !== prev.bossDate
           ? signed(r.power - prev.power)
           : ''
-      // 용도는 장비로 추론한 분류이고 수치는 항상 넥슨 원본이다.
-      const roleName = (role) =>
-        ({ boss: '보스', hunt: '사냥' })[role] || '판별 불가'
-      const info =
-        r.source === 'boss'
-          ? '보스 착용 최고'
-          : (r.source === 'all' ? '일일 최고' : '실제 착용') +
-            ' · ' +
-            roleName(r.role)
-      const caption = !r.actual
-        ? '미착용 · 전투력 미제공'
-        : info +
-          (r.selected ? ' ' + r.selected + '번' : '') +
-          (r.power == null ? ' · 기록 없음' : ' · 넥슨 원본') +
+      const caption = r.bossDate
+        ? (r.bossDate === r.date ? '당일 보스 최고' : '최근 보스') +
+          ' · ' +
+          r.bossDate +
+          ' 착용' +
           (diff
             ? ' <span class="powerDelta">이전 대비 ' + diff + '</span>'
             : '')
-      // 최고 기록의 다른 프리셋은 같은 시점의 목록이 아니므로 나란히 표시하지 않는다.
-      const comparison = r.source
-        ? '<span class="winner">당시 착용 장비</span>'
-        : [1, 2, 3]
-            .map(
-              (n) =>
-                '<span class="' +
-                (r.selected === n ? 'winner' : '') +
-                '">' +
-                n +
-                '번 ' +
-                (r.sets[n]?.length || (n === r.preset && r.sets[0]?.length)
-                  ? roleName(r.roles?.[n - 1])
-                  : '—') +
-                '</span>',
-            )
-            .join('')
+        : '보스 착용 기록 없음'
+      const comparison =
+        '<span class="winner">' +
+        (r.bossDate
+          ? '넥슨 원본' + (r.preset ? ' · 장비 ' + r.preset + '번' : '')
+          : '보스 세팅으로 조회하면 기록이 남아요') +
+        '</span>'
+      if (!final) card.dataset.bossDate = r.bossDate || ''
       card.innerHTML =
         '<small>' +
         label +
@@ -138,12 +127,13 @@ const renderCards = (() => {
             '</div><strong>전투력 변화 ' +
             total +
             '</strong><small>' +
-            (rows.some((x) => x.fallback) ? '실제 착용 대체 포함 · ' : '') +
-            '전투력 기록 ' +
+            '보스 착용 기록 ' +
             valid.length +
-            '회 / ' +
-            last +
-            '회</small>'
+            '일' +
+            (valid.length
+              ? ' · ' + valid[0].bossDate + ' ~ ' + valid.at(-1).bossDate
+              : '') +
+            '</small>'
           : '<div class="portrait">코디 불러오는 중</div><h2></h2><p></p><div class="xp"><b>Lv. ' +
             r.level +
             '</b><span>EXP ' +
@@ -151,7 +141,7 @@ const renderCards = (() => {
             '</span><meter min="0" max="100" value="' +
             Number(r.exp) +
             '"></meter></div><div class="power"><span>' +
-            '전투력' +
+            '보스 전투력' +
             '</span><b>' +
             fmt(r.power) +
             '</b></div><strong>' +
@@ -168,6 +158,12 @@ const renderCards = (() => {
         card.querySelector('.chart').remove()
         card.querySelector('strong').textContent =
           '기록이 이틀 이상 쌓이면 변화를 비교해요.'
+      }
+      // 보스 실측이 한 번도 없으면 빈 그래프나 변화량 대신 이유를 안내한다.
+      if (final && !valid.length) {
+        card.querySelector('.chart')?.remove()
+        card.querySelector('strong').textContent =
+          '아직 보스 착용 기록이 없어요.'
       }
       if (!final) {
         displayAvatar(card.querySelector('.portrait'), r.avatar)

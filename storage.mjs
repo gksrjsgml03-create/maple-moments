@@ -67,15 +67,13 @@ export async function openStore({ url = process.env.DATABASE_URL, file } = {}) {
     ...ops,
     // 카드 날짜보다 과거인 보스 기록만 읽는다. 미래 장비로 과거를 판별하지 않는다.
     async priorBoss(ocid, day, accept = () => true) {
-      const start = new Date(Date.parse(day) - lifetime)
-        .toISOString()
-        .slice(0, 10)
+      // 보관 기한은 수집 시각 기준이다. 연간 검색으로 저장된 오래된 착용일도 후보에 넣는다.
       // 구버전에서 보스로 분류했던 세팅이 기준을 통과하지 못하면 그 전 기록도 확인한다.
       let before = day
-      while (before > start) {
+      while (before) {
         const row = await execute(
-          "SELECT day,gear FROM moments_daily_power WHERE character_key=$1 AND kind='boss' AND day<$2 AND day>=$3 AND expires>$4 ORDER BY day DESC LIMIT 1",
-          [identity(ocid), before, start, Date.now()],
+          "SELECT day,gear FROM moments_daily_power WHERE character_key=$1 AND kind='boss' AND day<$2 AND expires>$3 ORDER BY day DESC LIMIT 1",
+          [identity(ocid), before, Date.now()],
         )
         if (!row) break
         const record = JSON.parse((await expand(row.gear)).toString())

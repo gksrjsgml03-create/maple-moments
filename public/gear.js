@@ -334,21 +334,16 @@ const gearUI = (() => {
     details.scrollTop = 0
   }
   function collect(row, catalogue, title) {
-    const worn = row.actual
-    const ids =
-      worn && row.sets?.[0]?.length ? row.sets[0] : row.sets?.[row.selected]
+    // 장비판·옵션창·모바일 비교의 날짜는 모두 실제 착용일이다.
+    const ids = row.sets[0]
     const items = [...(ids || []), ...(row.accessories || [])].map(
       (id) => catalogue[id],
     )
     const map = new Map(items.map((item) => [item.item_equipment_slot, item]))
-    const subtitle =
-      (row.source === 'boss'
-        ? '보스 착용 최고'
-        : row.source === 'all'
-          ? '일일 최고'
-          : worn
-            ? '실제 착용'
-            : '비교 장비') + (row.selected ? ' ' + row.selected + '번' : '')
+    const subtitle = !row.bossDate
+      ? '기록 없음'
+      : (row.date === row.bossDate ? '보스 착용 최고' : '최근 보스 착용') +
+        (row.preset ? ' ' + row.preset + '번' : '')
     // 별도 조회에 실패했을 때 아이템이 사라진 것처럼 변경 표시를 붙이지 않는다.
     const unavailable = (slot) =>
       slot === '안드로이드'
@@ -356,7 +351,7 @@ const gearUI = (() => {
         : slot === '칭호'
           ? !row.sets?.[0]?.length
           : !ids?.length
-    return { title, date: row.date, subtitle, map, unavailable }
+    return { title, date: row.bossDate || row.date, subtitle, map, unavailable }
   }
   // 아이콘 주소, 설명, 교환 횟수 등 외형·관리 정보가 달라진 경우는 제외한다.
   // 객체 키 순서가 달라도 같은 옵션이면 같은 장비로 간주한다.
@@ -388,7 +383,7 @@ const gearUI = (() => {
       el('small', date + ' · ' + subtitle),
     )
     if (!map.size) {
-      panel.append(el('p', '이 프리셋의 장비 기록이 없어요.'))
+      panel.append(el('p', '이날까지 확인된 보스 장비가 없어요.'))
       return
     }
     // 신규 직업이나 업데이트로 추가된 미지정 슬롯도 아래에 이어서 노출한다.
@@ -494,6 +489,8 @@ const gearUI = (() => {
   function update({ row, catalogue, first, last, previous }) {
     // 오늘 처음 생성한 캐릭터의 결산은 단일 장비창으로 연결한다.
     if (!row && first === last) row = first
+    // 같은 착용 기록을 재사용한 날은 비교 대상으로 중복해서 열지 않는다.
+    if (row && previous?.bossDate === row.bossDate) previous = null
     const compare = !row
     toggle.textContent = compare ? '장비 비교' : '장비 보기'
     panels.replaceChildren()
@@ -532,55 +529,6 @@ const gearUI = (() => {
     // 일반 화면은 현재 장비창만 그린다. 이전 장비는 클릭 시 비교할 때 사용한다.
     if (!compare) {
       draw(sets.at(-1), sets, layout, changes, !!previous)
-      // 과거 세팅은 같은 장비판에서만 전환한다. 카드와 성장 그래프의 날짜·값은 유지한다.
-      const past = row.priorBoss
-      if (past) {
-        const old = collect(
-          {
-            ...past,
-            actual: true,
-            selected: past.preset,
-            source: 'boss',
-            sets: [past.items],
-          },
-          catalogue,
-          '이전 보스 장비',
-        )
-        const back = el(
-          'button',
-          '이전 보스 · ' +
-            past.date +
-            ' · ' +
-            past.power.toLocaleString('ko-KR'),
-          'pastGear',
-        )
-        const restore = el('button', row.date + ' 장비로 돌아가기', 'pastGear')
-        back.onclick = () => {
-          panels.replaceChildren()
-          draw(
-            old,
-            [old],
-            [
-              ...slots,
-              ...[...old.map.keys()].filter((k) => !slots.includes(k)),
-            ],
-            new Set(),
-            false,
-          )
-          panels.firstChild.append(
-            el('small', '넥슨 원본 · ' + past.power.toLocaleString('ko-KR')),
-            restore,
-          )
-          restore.focus({ preventScroll: true })
-        }
-        restore.onclick = () => {
-          panels.replaceChildren()
-          draw(sets.at(-1), sets, layout, changes, !!previous)
-          panels.firstChild.append(back)
-          back.focus({ preventScroll: true })
-        }
-        panels.firstChild.append(back)
-      }
     } else {
       for (const set of sets) draw(set, sets, layout, changes, false)
       mobileRows(sets, layout, changes)

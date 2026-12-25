@@ -1,4 +1,4 @@
-// 검색과 이동을 조율한다. 전투력 선택 결과 rows 하나를 카드와 장비창이 공유한다.
+// 검색과 이동을 조율한다. 서버가 고른 보스 기록을 카드와 장비창이 공유한다.
 const $ = (s) => document.querySelector(s)
 const stage = $('#stage'),
   timeline = $('#timeline'),
@@ -18,7 +18,6 @@ let mode = 'week',
   last = 0
 
 let current
-const preset = $('#preset')
 // 브라우저 시계가 서버와 달라도 응답 시점 기준 남은 초를 표시한다.
 // 타이머는 버튼만 갱신한다. 시간이 끝나도 사용자가 누르기 전에는 조회하지 않는다.
 const refresh = $('#refresh')
@@ -57,8 +56,7 @@ document.addEventListener('visibilitychange', () => {
   if (active && !document.hidden) updateRefresh()
 })
 
-// 날짜를 그대로 유지하고 선택한 장비로 한 번만 다시 그린다.
-preset.onchange = () => render(current, dest)
+// 새 안내가 도착하면 이전 안내의 자동 닫기 타이머를 취소한다.
 function notice(msg, delay = 5000) {
   clearTimeout(timer)
   statusBox.hidden = !msg
@@ -71,7 +69,7 @@ async function start(period, requestedName = name, refreshToday = false) {
   const id = ++request
   loading = true
   updateRefresh()
-  notice('성장 기록과 장비 프리셋을 조회하고 있어요…', 0)
+  notice('성장 기록과 보스 장비을 조회하고 있어요…', 0)
   try {
     if (location.protocol === 'file:')
       throw Error('실제 조회는 API 키 설정 후 로컬 서버에서 이용해 주세요.')
@@ -84,7 +82,7 @@ async function start(period, requestedName = name, refreshToday = false) {
         if (id !== request) return
         if (event.waiting)
           return notice('검색 대기 중 · 대기 순서 ' + event.waiting + '번째', 0)
-        // 로딩 중에는 아직 보스 판정이 끝나지 않아 현재 실제 착용값만 보여 준다.
+        // 날짜별 판정이 끝나기 전에 현재 사냥 전투력이 잠깐 보이지 않도록 한다.
         const r = event.preview
         if (r)
           preview =
@@ -93,10 +91,7 @@ async function start(period, requestedName = name, refreshToday = false) {
             r.level +
             ' · ' +
             r.date +
-            (r.power != null
-              ? '\n실제 착용 · 넥슨 원본\n' + r.power.toLocaleString('ko-KR')
-              : '\n전투력 기록 없음') +
-            '\n'
+            '\n보스 착용 기록 확인 중\n'
         notice(
           preview +
             '기록 불러오는 중  ' +
@@ -115,12 +110,11 @@ async function start(period, requestedName = name, refreshToday = false) {
     if (id !== request) return
     if (data?.error) throw Error(data.error)
     // 성공한 검색만 화면의 기준으로 삼는다. 실패하면 기존 캐릭터와 기간을 유지한다.
-    if (!active || name !== requestedName) preset.value = 'auto'
     name = requestedName
     mode = period
     availableAt =
       Date.now() + Math.max(0, (data.refreshAt ?? 0) - (data.serverNow ?? 0))
-    // 갱신 후 오늘로 이동하되 사용자가 선택한 최고 기록·실제 착용 구분은 유지한다.
+    // 갱신 직후 오늘 카드의 실제 보스 착용일을 안내한다.
     render(data, refreshToday ? data.records.length - 1 : 0)
     notice(
       data.partial
@@ -134,9 +128,9 @@ async function start(period, requestedName = name, refreshToday = false) {
           : refreshToday
             ? !data.fetchedAt
               ? '오늘 전투력이나 장비가 누락됐어요. 잠시 후 다시 시도해 주세요.'
-              : preset.value === '0'
-                ? '오늘 실제 착용 기록을 확인했어요.'
-                : '오늘 기록을 확인했어요. 최신 장비는 ‘실제 착용’에서 확인하세요.'
+              : rows.at(-1).bossDate
+                ? '보스 장비 착용일 · ' + rows.at(-1).bossDate
+                : '아직 보스 착용 기록이 없어요.'
             : data.shortHistory
               ? '캐릭터 생성일 ' +
                 data.createdDate +
@@ -199,12 +193,8 @@ document.querySelectorAll('[data-mode]').forEach(
 
 function render(data, index = 0) {
   current = data
-  const selection = presets.select(data, preset.value)
-  rows = selection.rows
+  rows = data.records
   last = rows.length
-  preset.options[0].textContent = data.records.at(-1)?.bossPeak
-    ? '자동 · 보스 최고'
-    : '자동 · 실제 착용'
   document
     .querySelectorAll('[data-mode]')
     .forEach((b) => b.classList.toggle('active', b.dataset.mode === mode))
@@ -271,14 +261,7 @@ let wheel = 0,
 addEventListener(
   'wheel',
   (e) => {
-    if (
-      e.target === preset ||
-      !active ||
-      modalOpen() ||
-      e.ctrlKey ||
-      performance.now() < lock
-    )
-      return
+    if (!active || modalOpen() || e.ctrlKey || performance.now() < lock) return
     wheel += e.deltaY * (e.deltaMode ? 35 : 1)
     if (Math.abs(wheel) > 32) {
       go(dest + Math.sign(wheel))
@@ -363,7 +346,7 @@ stage.addEventListener('touchcancel', cancelSwipe)
 addEventListener('resize', cancelSwipe)
 addEventListener('keydown', (e) => {
   if (e.target === searchInput || e.isComposing) return
-  if (!active || modalOpen() || e.target === preset) return
+  if (!active || modalOpen()) return
   if (e.key === 'Escape') home()
   if (['ArrowDown', 'ArrowRight', 'PageDown'].includes(e.key)) go(dest + 1)
   if (['ArrowUp', 'ArrowLeft', 'PageUp'].includes(e.key)) go(dest - 1)

@@ -92,7 +92,8 @@ export function sample(mode) {
   const catalogue = []
   for (const [i, row] of records.entries()) {
     row.avatar = 'leaf.svg'
-    row.sets = [0, 1, 2, 3].map((id) => {
+    row.bossDate = row.date
+    row.sets = [0].map((id) => {
       const item = example('무기', 7, { selected: id || row.preset })
       if (i === records.length - 1) {
         item.starforce = 23
@@ -103,15 +104,10 @@ export function sample(mode) {
       return [catalogue.push(item) - 1]
     })
   }
-  // 카드와 분리하여 여는 과거 보스 원본을 가상 장비로 재현한다.
-  records[0].priorBoss = {
-    date: new Date(Date.parse(records[0].date) - 86400000)
-      .toISOString()
-      .slice(0, 10),
-    power: 99999999,
-    preset: 1,
-    items: records[0].sets[1],
-  }
+  // 첫 카드에는 전날의 보스 기록을 사용해 날짜가 섞이지 않는지 확인한다.
+  records[0].bossDate = new Date(Date.parse(records[0].date) - 86400000)
+    .toISOString()
+    .slice(0, 10)
   return {
     catalogue,
     name: '별빛모험가',

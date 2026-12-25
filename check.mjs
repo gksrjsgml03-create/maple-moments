@@ -78,7 +78,7 @@ try {
   await p.fill('input', '테스트')
   await p.press('input', 'Enter')
   await p.waitForSelector('article:first-child')
-  assert.equal(await p.inputValue('#preset'), 'auto')
+  assert.equal(await p.locator('#preset').count(), 0)
   // 서버가 알려 준 남은 시간 동안 비활성화하고, 만료 후 클릭하면 오늘 카드로 간다.
   assert.ok(await p.isDisabled('#refresh'))
   assert.match(await p.innerText('#refresh'), /↻ 0[45]:/)
@@ -90,19 +90,16 @@ try {
   await p.waitForFunction(() => !loading && dest === last - 1)
   assert.ok(await p.isDisabled('#refresh'))
   await p.evaluate(() => go(0, true))
-  // 이전 보스 장비를 열어도 오늘 전투력과 날짜는 바뀌지 않는다.
+  // 이전 보스 원본은 별도 클릭 없이 카드와 장비판에 같은 착용일로 나타난다.
   await p.waitForSelector('article:first-child .power b')
-  const before = await p.innerText('article:first-child .power b')
-  await p.click('#gearDock .pastGear')
-  assert.match(await p.innerText('#gearDock'), /이전 보스 장비/)
-  assert.equal(await p.innerText('article:first-child .power b'), before)
-  await p.click('#gearDock .pastGear')
-  await p.selectOption('#preset', '0')
-  assert.match(
-    await p.innerText('article:nth-child(2) .power b'),
-    /1억 535만 5,200/,
+  const worn = await p.getAttribute('article:first-child', 'data-boss-date')
+  assert.ok(
+    worn &&
+      (await p.innerText('article:first-child strong')).includes(
+        worn + ' 착용',
+      ),
   )
-  await p.selectOption('#preset', 'auto')
+  assert.ok((await p.innerText('#gearDock')).includes(worn))
   assert.match(await p.innerText('article:first-child .power b'), /1억 534만/)
   await p.waitForSelector('article:first-child .portrait canvas')
   // 앞 장 한 장과 뒤쪽 카드들이 동시에 보이며, 아이템 창에서는 휠을 격리한다.
@@ -145,31 +142,18 @@ try {
   await p.mouse.wheel(0, 200)
   await p.waitForTimeout(800)
   assert.match(await p.innerText('#hint'), /2 \/ 7/)
-  // 자동은 원본만 표시하고 미착용 1번은 장비만 볼 수 있다.
+  // 다음 날은 새 보스 착용 기록이 있으므로 원본 값과 차이를 함께 보여 준다.
   assert.equal(
     await p.innerText('article:nth-child(2) .power b'),
     '1억 535만 5,200',
   )
   assert.match(
-    await p.innerText('article:nth-child(2) strong'),
-    /2번 · 넥슨 원본/,
-  )
-  await p.selectOption('#preset', '1')
-  assert.equal(await p.innerText('article:nth-child(2) .power b'), '—')
-  await p.selectOption('#preset', '2')
-  assert.equal(
-    await p.innerText('article:nth-child(2) .power b'),
-    '1억 535만 5,200',
+    await p.innerText('article:nth-child(2) .compare'),
+    /넥슨 원본 · 장비 2번/,
   )
   await shot('scene')
   // 장비 옵션은 유지하고 성장 스탯 패널과 보정 입력란은 제거한다.
   assert.equal(await p.locator('.metricStrip,#metrics,.calibration').count(), 0)
-  // 전날 미착용인 2번끼리는 비교하지 않고 자동 원본끼리만 차이를 낸다.
-  assert.doesNotMatch(
-    await p.innerText('article:nth-child(2) strong'),
-    /이전 대비/,
-  )
-  await p.selectOption('#preset', 'auto')
   assert.match(await p.innerText('article:nth-child(2) strong'), /이전 대비/)
   console.log('PASS  프리셋과 전투력 표기')
   console.log('PASS  7일 일기와 휠 이동')
@@ -196,7 +180,7 @@ try {
   await p.fill('nav input', '새캐릭터')
   await p.press('nav input', 'Enter')
   await p.waitForSelector('article:first-child h2:text("새캐릭터")')
-  assert.equal(await p.inputValue('#preset'), 'auto')
+  assert.equal(await p.locator('#preset').count(), 0)
   console.log('PASS  일별 장비 비교와 상단 검색')
   // 결산 카드의 막대 수와 모바일 복귀 경로를 함께 검사한다.
   await p.click('[data-mode=year]')
@@ -221,7 +205,7 @@ try {
   assert.equal(await p.locator('#stats .stars').count(), 2)
   assert.equal(await p.locator('#stats .summary .itemIcon').count(), 2)
   assert.equal(await p.locator('.diffRow').count(), 0)
-  console.log('PASS  프리셋 고정과 결산 원본 장비 비교')
+  console.log('PASS  보스 착용일과 결산 원본 장비 비교')
   await p.keyboard.press('Escape')
   assert.equal(await p.locator('.chart i').count(), 13)
   assert.match(await p.innerText('#hint'), /처음부터/)
@@ -338,6 +322,30 @@ try {
   assert.equal(await p.locator('#inventory .gearPanel').count(), 1)
   assert.match(await p.textContent('article:last-child'), /첫 기록/)
   assert.equal(await p.locator('.chart').count(), 0)
+  // 보스 기록의 반복 표시와 기록이 전혀 없는 경우 모두 가짜 증감·장비를 만들지 않는다.
+  await p.evaluate(() => {
+    const row = current.records[0]
+    render({ ...current, records: [row, { ...row, date: '2099-01-01' }] }, 1)
+  })
+  assert.equal(await p.locator('.chart i').count(), 1)
+  assert.doesNotMatch(
+    await p.textContent('article:nth-child(2) strong'),
+    /이전 대비/,
+  )
+  await p.evaluate(() => {
+    const row = {
+      ...current.records[0],
+      bossDate: null,
+      power: null,
+      preset: null,
+      sets: [[]],
+      accessories: [],
+    }
+    render({ ...current, records: [row] }, 0)
+  })
+  assert.equal(await p.textContent('article:first-child .power b'), '—')
+  assert.match(await p.textContent('#inventory'), /보스 장비가 없어요/)
+  assert.equal(await p.locator('#inventory .slot').count(), 0)
   await p.click('#home')
   await p.fill('input', '')
   await shot('start')

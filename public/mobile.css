@@ -56,12 +56,6 @@
   #filter {
     top: 42px;
   }
-  #filter label {
-    font-size: 0;
-  }
-  #filter select {
-    font-size: 12px;
-  }
   #stage {
     height: calc(100dvh - 126px);
     top: calc(50dvh + 12px);
@@ -102,18 +96,11 @@
     top: 101px;
     gap: 4px;
   }
-  #filter button,
-  #filter select {
+  #filter button {
     height: 36px;
     font-size: 12px;
     padding: 0 6px;
     margin: 0;
-  }
-  #filter label {
-    font-size: 0;
-  }
-  #filter select {
-    max-width: calc(100vw - 226px);
   }
   #refresh {
     width: 80px;
@@ -174,13 +161,9 @@
   #filter {
     gap: 2px;
   }
-  #filter button,
-  #filter select {
+  #filter button {
     padding: 0 3px;
     font-size: 11px;
-  }
-  #filter select {
-    max-width: calc(100vw - 195px);
   }
   #refresh {
     width: 68px;

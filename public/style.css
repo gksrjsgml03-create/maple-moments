@@ -433,14 +433,6 @@ meter::-webkit-meter-optimum-value {
 /* 버튼 너비를 고정해 초가 바뀌어도 옆의 장비 버튼이 움직이지 않는다. */
 #refresh{width:94px;font-variant-numeric:tabular-nums;color:#99f4da;border-color:#76d9c5}
 #refresh:disabled{cursor:default;color:#c5d1ea;border-color:#7381ac;background:#121735e6}
-@media (max-width: 480px) {
-  #filter label {
-    font-size: 0;
-  }
-  #filter select {
-    font-size: 12px;
-  }
-}
 #filter {
   display:flex;
   align-items:center;
@@ -454,13 +446,6 @@ meter::-webkit-meter-optimum-value {
   z-index: 6;
   color: #fff;
   text-shadow: 0 2px 4px #08051f;
-}
-select {
-  color: #ffd299;
-  border: 1px solid #555;
-  border-radius: 5px;
-  padding: 5px;
-  cursor: pointer;
 }
 /* 배경색·테두리와 캐릭터 영역 크기, 캐릭터 배율을 여기서 조절한다. */
 :root {

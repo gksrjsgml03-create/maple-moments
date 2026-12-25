@@ -250,11 +250,9 @@ body.play {
     width: min(79vw, 430px);
   }
 }
-/* 작은 화면은 네 조작부를 한 줄에 맞춘다. 위치는 style.css의 #filter 한 곳에서 조절한다. */
+/* 작은 화면은 세 버튼를 한 줄에 맞춘다. 위치는 style.css의 #filter 한 곳에서 조절한다. */
 @media(max-width:540px){
   #filter{gap:3px}
-  #filter label{font-size:0}
-  #filter select{font-size:12px;max-width:calc(100vw - 216px)}
   #filter button{font-size:12px;margin:0;padding:6px 4px}
   #refresh{width:79px}
 }
@@ -471,19 +469,4 @@ body.play {
   100% {
     background-position: 0 0;
   }
-}
-
-/* 과거 기록 버튼은 좁은 장비판에서 날짜와 원본이 줄바꿈되도록 한다. */
-.gearPanel .pastGear {
-  margin-top: 6px;
-  width: 100%;
-  min-height: 34px;
-  padding: 5px;
-  color: #ffe08c;
-  background: #181e42;
-  border: 1px solid #ad935c;
-  border-radius: 8px;
-  font-size: 12px;
-  white-space: normal;
-  cursor: pointer;
 }

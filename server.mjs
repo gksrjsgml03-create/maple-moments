@@ -52,7 +52,6 @@ const files = {
   '/cards.js': 'cards.js',
   '/scene.js': 'scene.js',
   '/sound.js': 'sound.js',
-  '/presets.js': 'presets.js',
   '/gear.js': 'gear.js',
   '/gear.css': 'gear.css',
   '/': 'index.html',
