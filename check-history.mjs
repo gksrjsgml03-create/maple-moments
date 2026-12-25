@@ -206,6 +206,27 @@ assert.deepEqual(compare(stats, equip, '아델', 280), [
   Math.round((420000 * 1.1 * 136.5) / 135),
 ])
 
+// 공격력 100에서 소울 고정 20과 3%+7%가 적용되면 132가 된다. 비활성 소울은 제외한다.
+const soul = {
+  soul_active: '1',
+  soul_pad: '20',
+  soul_option: '공격력 +3%',
+  soul_potential_option_1: '공격력 +7%',
+}
+assert.deepEqual(
+  compare(
+    stats,
+    {
+      ...equip,
+      item_equipment_preset_2: [soul],
+      item_equipment_preset_3: [{ ...soul, soul_active: '0' }],
+    },
+    '아델',
+    280,
+  ),
+  [420000, 554400, 420000],
+)
+
 // 제논은 세 스탯, 데몬어벤져는 HP와 STR을 함께 사용한다. 예비 반지는 세트 수에서 뺀다.
 const specialStats = {
   final_stat: [
@@ -301,7 +322,7 @@ try {
   }
   // 서버를 다시 띄워도 5분 안에는 이전 원본을 공유하므로 각 관측은 5분씩 띄운다.
   let observedAt = boundary
-  const observe = async (power, preset, name, day = dates[0]) => {
+  const observe = async (power, preset, name, day = dates[0], third) => {
     observedAt += refreshMs
     const ring = {
       item_name: name,
@@ -313,6 +334,7 @@ try {
       item_equipment: preset === 1 ? [ring] : [hunt],
       item_equipment_preset_1: [ring],
       item_equipment_preset_2: [hunt],
+      item_equipment_preset_3: third ? [third] : [],
     }
     const replies = {
       id: { ocid: 'test' },
@@ -349,10 +371,15 @@ try {
   const initial = await observe(100, 2, '미착용')
   // 월드가 빠진 응답도 관리자 목록에 남아야 한다.
   assert.equal((await store.report('테스트', 0)).total, 1)
-  assert.equal(initial.auto.power, null)
-  assert.deepEqual(initial.catalogue, [])
+  // 원본이 한 번도 없으면 사냥 장비를 제외하고 보스 프리셋 한 벌만 계산해 공개한다.
+  assert.equal(initial.auto.calculated, true)
+  assert.equal(initial.auto.bossDate, null)
+  assert.equal(initial.auto.preset, 1)
+  assert.equal(initial.catalogue.length, 1)
+  assert.equal(initial.catalogue[0].item_name, '미착용')
   const person = (await store.report('테스트', 0)).people[0]
   assert.ok(person.estimate > 100)
+  assert.equal(initial.auto.power, person.estimate)
   assert.equal(JSON.parse(person.calculator)[0].power, person.estimate)
   assert.doesNotMatch(
     JSON.stringify(initial),
@@ -361,7 +388,7 @@ try {
   assert.equal((await store.dailyPower('test', dates[0], 'all')).power, 100)
   observedAt -= 1
   const cached = await observe(999, 1, '만료 직전')
-  assert.equal(cached.auto.power, null)
+  assert.equal(cached.auto.power, initial.auto.power)
   observedAt -= refreshMs - 1
   await observe(200, 1, '최고 반지')
   const later = await observe(300, 2, '다른 반지')
@@ -380,7 +407,7 @@ try {
   assert.equal(restarted.auto.power, 200)
   // 다음 두 날이 사냥뿐이어도 원래 착용일과 당시 장비를 유지한다. 새 실측으로 저장하지 않는다.
   for (const day of dates.slice(1, 3)) {
-    const saved = await observe(500, 2, '미착용', day)
+    const saved = await observe(500, 2, '최고 반지', day)
     assert.equal(saved.auto.power, 200)
     assert.equal(saved.auto.bossDate, dates[0])
     assert.equal(saved.catalogue[saved.auto.sets[0][0]].item_name, '최고 반지')
@@ -388,10 +415,25 @@ try {
   }
   // 낮은 전투력이어도 더 최근에 보스로 착용한 세팅을 우선한다.
   await observe(160, 1, '최근 반지', dates[3])
-  const recent = await observe(600, 2, '미착용', dates[4])
+  const recent = await observe(600, 2, '최근 반지', dates[4])
   assert.equal(recent.auto.bossDate, dates[3])
   assert.equal(recent.auto.power, 160)
   assert.equal(recent.catalogue[0].item_name, '최근 반지')
+  const changed = await observe(600, 2, '변경된 보스 반지', dates[5])
+  assert.equal(changed.auto.calculated, true)
+  assert.equal(changed.auto.bossDate, null)
+  assert.equal(changed.catalogue[0].item_name, '변경된 보스 반지')
+  assert.equal(await store.dailyPower('test', dates[5], 'boss'), null)
+  // 더 높은 보스 후보가 있으면 장비와 숫자 모두 그 번호에서 가져온다.
+  const higher = await observe(600, 2, '일반 보스 반지', dates[6], {
+    item_equipment_slot: '반지1',
+    item_name: '강한 보스 반지',
+    potential_option_1: '공격력 +50%',
+  })
+  assert.equal(higher.auto.preset, 3)
+  assert.equal(higher.auto.power, 900)
+  assert.equal(higher.catalogue.length, 1)
+  assert.equal(higher.catalogue[0].item_name, '강한 보스 반지')
   console.log('PASS  일일 실측 최고와 보스 최고 분리, 장비 복원 및 재시작')
   assert.deepEqual(await read(cachedApi(api, store)), { 번호: 1 })
   assert.equal(requests, 1)

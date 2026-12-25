@@ -73,43 +73,50 @@ function gear(items, level) {
     flat.공격력 += number(opt.attack_power)
     flat.마력 += number(opt.magic_power)
     damage += number(opt.damage) + number(opt.boss_damage)
-    // 잠재와 에디셔널을 모두 반영하되 방무, 드롭, 크리티컬 확률 등은 제외한다.
-    for (const prefix of [
-      'potential_option_',
-      'additional_potential_option_',
-    ]) {
-      for (let i = 1; i <= 3; i++) {
-        const text = (item[prefix + i] || '')
-          .replace(/\s/g, '')
-          .replaceAll('％', '%')
-        // 레벨당 잠재는 해당 날짜 레벨의 완성된 구간만 반영한다.
-        // 예를 들어 9레벨당 +1이면 280레벨에서 31, 최대 레벨이 명시되면 거기서 멈춘다.
-        const scaled = text.match(
-          /^(?:캐릭터기준|캐릭터)?(\d+)레벨당(STR|DEX|INT|LUK|공격력|마력):?\+?(\d+)(?:\(최대(\d+)레벨\))?$/,
-        )
-        if (scaled && level > 0 && Number(scaled[1]) > 0) {
-          flat[scaled[2]] +=
-            Math.floor(
-              Math.min(level, Number(scaled[4] || level)) / Number(scaled[1]),
-            ) * Number(scaled[3])
-          continue
-        }
-        const hunt = text.match(
-          /^(?:아이템드[롭랍][률율]|메소획득량):?\+?(\d+)%$/,
-        )
-        if (hunt) farming += Number(hunt[1])
-        const match = text.match(
-          /^(STR|DEX|INT|LUK|최대HP|MaxHP|HP|올스탯|공격력|마력|데미지|보스(?:몬스터)?(?:공격시)?데미지|크리티컬데미지):?\+?([\d,]+(?:\.\d+)?)(%?)$/,
-        )
-        if (!match) continue
-        const [, key, value, percent] = match,
-          n = number(value)
-        const dest = percent ? rate : flat
-        if (key === '올스탯') for (const k of axes.slice(0, 4)) dest[k] += n
-        else if (key === '크리티컬데미지') crit += n
-        else if (key.endsWith('데미지')) damage += n
-        else dest[key.endsWith('HP') ? 'HP' : key] += n
+    // 넥슨 장비 응답에서 소울의 고정 공·마와 옵션은 무기 합산 수치 밖에 있다.
+    // 활성 표시가 있는 경우에만 더하고, 소울 잠재도 같은 파서로 처리한다.
+    const lines = []
+    for (let i = 1; i <= 3; i++)
+      lines.push(
+        item['potential_option_' + i],
+        item['additional_potential_option_' + i],
+      )
+    if (Number(item.soul_active) === 1) {
+      flat.공격력 += number(item.soul_pad)
+      flat.마력 += number(item.soul_mad)
+      lines.push(item.soul_option)
+      for (let i = 1; i <= 3; i++)
+        lines.push(item['soul_potential_option_' + i])
+    }
+    for (const line of lines) {
+      const text = (line || '').replace(/\s/g, '').replaceAll('％', '%')
+      // 레벨당 잠재는 해당 날짜 레벨의 완성된 구간만 반영한다.
+      // 예를 들어 9레벨당 +1이면 280레벨에서 31, 최대 레벨이 명시되면 거기서 멈춘다.
+      const scaled = text.match(
+        /^(?:캐릭터기준|캐릭터)?(\d+)레벨당(STR|DEX|INT|LUK|공격력|마력):?\+?(\d+)(?:\(최대(\d+)레벨\))?$/,
+      )
+      if (scaled && level > 0 && Number(scaled[1]) > 0) {
+        flat[scaled[2]] +=
+          Math.floor(
+            Math.min(level, Number(scaled[4] || level)) / Number(scaled[1]),
+          ) * Number(scaled[3])
+        continue
       }
+      const hunt = text.match(
+        /^(?:아이템드[롭랍][률율]|메소획득량):?\+?(\d+)%$/,
+      )
+      if (hunt) farming += Number(hunt[1])
+      const match = text.match(
+        /^(STR|DEX|INT|LUK|최대HP|MaxHP|HP|올스탯|공격력|마력|데미지|보스(?:몬스터)?(?:공격시)?데미지|크리티컬데미지):?\+?([\d,]+(?:\.\d+)?)(%?)$/,
+      )
+      if (!match) continue
+      const [, key, value, percent] = match,
+        n = number(value)
+      const dest = percent ? rate : flat
+      if (key === '올스탯') for (const k of axes.slice(0, 4)) dest[k] += n
+      else if (key === '크리티컬데미지') crit += n
+      else if (key.endsWith('데미지')) damage += n
+      else dest[key.endsWith('HP') ? 'HP' : key] += n
     }
   }
   return { flat, rate, damage, crit, farming }

@@ -50,13 +50,15 @@ try {
     .evaluateAll((nodes) =>
       nodes.map((n) => ({
         day: n.dataset.bossDate,
+        calculated: n.dataset.calculated === 'true',
         power: n.querySelector('.power b').textContent,
       })),
     )
   assert.equal(cards.length, 7)
   for (const card of cards) {
     if (!card.day) {
-      assert.equal(card.power, '—')
+      if (card.calculated) assert.match(card.power, /^≈ /)
+      else assert.equal(card.power, '—')
       continue
     }
     const match = card.power
@@ -94,7 +96,7 @@ try {
   await page.screenshot({ path: 'options.jpg', quality: 92 })
   console.log('PASS  실제 장비 아이콘 및 무기 옵션')
   await page.keyboard.press('Escape')
-  if (!cards[0].day) {
+  if (!cards[0].day || !cards.at(-1).day) {
     console.log('첫날 보스 기록이 없어 양쪽 비교 생략')
   } else {
     await page.click('#timeline button:last-child')

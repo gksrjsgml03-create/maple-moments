@@ -49,13 +49,16 @@ const renderCards = (() => {
     const first = rows[0],
       end = rows.at(-1)
     // 여러 카드에서 같은 착용일을 재사용해도 결산은 해당 원본을 한 번만 센다.
+    // 계산값은 카드 날짜 기준이다. 실측 기록 수와 구분하고 차트에도 출처를 남긴다.
+    const dayOf = (r) => (r.calculated ? r.date : r.bossDate)
     const valid = [
       ...new Map(
         rows
-          .filter((r) => r.bossDate && Number.isFinite(r.power))
-          .map((r) => [r.bossDate, r]),
+          .filter((r) => dayOf(r) && Number.isFinite(r.power))
+          .map((r) => [dayOf(r), r]),
       ).values(),
     ]
+    const computed = valid.filter((r) => r.calculated).length
     const total =
       valid.length > 1
         ? signed(valid.at(-1).power - valid[0].power)
@@ -69,7 +72,8 @@ const renderCards = (() => {
       .map(
         (r) =>
           '<i title="' +
-          r.bossDate +
+          dayOf(r) +
+          (r.calculated ? ' 추정' : ' 착용') +
           ' · ' +
           fmt(r.power) +
           '" style="height:' +
@@ -90,25 +94,34 @@ const renderCards = (() => {
         : (r.live ? '오늘 · ' : '') + r.date.replaceAll('-', ' . ')
       // 날짜가 같으면 새로운 실측이 없으므로 '이전 대비 0'도 생략한다.
       const diff =
-        r.bossDate && prev?.bossDate && r.bossDate !== prev.bossDate
+        prev && dayOf(r) && dayOf(prev) && dayOf(r) !== dayOf(prev)
           ? signed(r.power - prev.power)
           : ''
-      const caption = r.bossDate
-        ? (r.bossDate === r.date ? '당일 보스 최고' : '최근 보스') +
-          ' · ' +
-          r.bossDate +
-          ' 착용' +
-          (diff
-            ? ' <span class="powerDelta">이전 대비 ' + diff + '</span>'
-            : '')
-        : '보스 착용 기록 없음'
+      const info = r.calculated
+        ? '보스 프리셋 ' + r.preset + '번 · 추정'
+        : r.bossDate
+          ? (r.bossDate === r.date ? '당일 보스 최고' : '최근 보스') +
+            ' · ' +
+            r.bossDate +
+            ' 착용'
+          : '보스 착용 기록 없음'
+      const caption =
+        info +
+        (diff ? ' <span class="powerDelta">이전 대비 ' + diff + '</span>' : '')
       const comparison =
         '<span class="winner">' +
-        (r.bossDate
-          ? '넥슨 원본' + (r.preset ? ' · 장비 ' + r.preset + '번' : '')
-          : '보스 세팅으로 조회하면 기록이 남아요') +
+        (r.calculated
+          ? r.referenceDate
+            ? r.referenceDate + ' 보스 착용 기반 계산'
+            : '장비 옵션 기반 계산 · 실제와 다를 수 있어요'
+          : r.bossDate
+            ? '넥슨 원본' + (r.preset ? ' · 장비 ' + r.preset + '번' : '')
+            : '보스 세팅으로 조회하면 기록이 남아요') +
         '</span>'
-      if (!final) card.dataset.bossDate = r.bossDate || ''
+      if (!final) {
+        card.dataset.bossDate = r.bossDate || ''
+        card.dataset.calculated = String(!!r.calculated)
+      }
       card.innerHTML =
         '<small>' +
         label +
@@ -124,15 +137,14 @@ const renderCards = (() => {
             end.level +
             '</b><div class="chart">' +
             bars +
-            '</div><strong>전투력 변화 ' +
+            '</div><strong>' +
+            (computed ? '예상 전투력 변화 ' : '전투력 변화 ') +
             total +
             '</strong><small>' +
-            '보스 착용 기록 ' +
-            valid.length +
+            '보스 실측 ' +
+            (valid.length - computed) +
             '일' +
-            (valid.length
-              ? ' · ' + valid[0].bossDate + ' ~ ' + valid.at(-1).bossDate
-              : '') +
+            (computed ? ' · 추정 ' + computed + '일 포함' : '') +
             '</small>'
           : '<div class="portrait">코디 불러오는 중</div><h2></h2><p></p><div class="xp"><b>Lv. ' +
             r.level +
@@ -141,8 +153,9 @@ const renderCards = (() => {
             '</span><meter min="0" max="100" value="' +
             Number(r.exp) +
             '"></meter></div><div class="power"><span>' +
-            '보스 전투력' +
+            (r.calculated ? '예상 보스 전투력' : '보스 전투력') +
             '</span><b>' +
+            (r.calculated ? '≈ ' : '') +
             fmt(r.power) +
             '</b></div><strong>' +
             caption +
@@ -159,7 +172,7 @@ const renderCards = (() => {
         card.querySelector('strong').textContent =
           '기록이 이틀 이상 쌓이면 변화를 비교해요.'
       }
-      // 보스 실측이 한 번도 없으면 빈 그래프나 변화량 대신 이유를 안내한다.
+      // 보스 원본과 계산값이 모두 없으면 빈 그래프나 변화량 대신 이유를 안내한다.
       if (final && !valid.length) {
         card.querySelector('.chart')?.remove()
         card.querySelector('strong').textContent =

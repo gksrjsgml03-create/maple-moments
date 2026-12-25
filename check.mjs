@@ -346,6 +346,21 @@ try {
   assert.equal(await p.textContent('article:first-child .power b'), '—')
   assert.match(await p.textContent('#inventory'), /보스 장비가 없어요/)
   assert.equal(await p.locator('#inventory .slot').count(), 0)
+  // 미착용 계산 카드는 원본이나 착용일로 오인하지 않도록 카드·장비·결산에 구분 표시한다.
+  await p.evaluate(() => {
+    const row = {
+      ...current.records[0],
+      power: 100000000,
+      calculated: true,
+      preset: 3,
+      sets: [[0]],
+    }
+    render({ ...current, records: [row] }, 0)
+  })
+  assert.match(await p.textContent('article:first-child .power b'), /≈ 1억/)
+  assert.match(await p.textContent('article:first-child strong'), /3번 · 추정/)
+  assert.match(await p.textContent('#inventory'), /미착용 추정/)
+  assert.match(await p.textContent('article:last-child'), /추정 1일 포함/)
   await p.click('#home')
   await p.fill('input', '')
   await shot('start')

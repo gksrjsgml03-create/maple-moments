@@ -1,7 +1,7 @@
 // 넥슨의 날짜별 응답을 카드용 기록으로 조립한다. 통신과 이미지 등록은 호출자가 주입한다.
 import { compare, readPower } from './power.mjs'
 import { ServiceError } from './service-error.mjs'
-import { refinePower } from './observed-power.mjs'
+import { refinePower, distance } from './observed-power.mjs'
 import { classify, profile } from './loadout.mjs'
 import { createLiveCache } from './search-policy.mjs'
 
@@ -155,8 +155,51 @@ async function dailyRecords(store, ocid, row, catalogue, previous) {
   return today ? { ...today, date: row.date } : prior
 }
 
-// 공개 장비 사전도 보스 원본만으로 새로 만든다. 실착 사냥 장비와 미착용 프리셋은
-// 응답 어디에도 섞이지 않는다. 레벨과 경험치의 기준일은 카드 날짜 그대로다.
+// 보스 후보끼리만 비교한다. 실제 착용 번호나 사냥·판정 불가 프리셋은 계산 후보에서 제외한다.
+// 여러 후보의 계산값이 같으면 기존 순서(1→3)를 유지한다.
+function bossEstimate(row, calculation) {
+  // 실제 착용 목록이 일부만 도착하면 장비 차이가 과대 계산되므로 이전 보스 기록을 유지한다.
+  if (
+    row.role === 'boss' ||
+    !row.sets[0].length ||
+    ![1, 2, 3].includes(row.preset) ||
+    row.sets[0].length < 0.8 * Math.max(...row.sets.map((set) => set.length))
+  )
+    return null
+  return (
+    calculation.powers
+      .map((power, i) => ({ selected: i + 1, power }))
+      .filter(
+        (c) =>
+          c.selected !== row.preset &&
+          row.roles[c.selected - 1] === 'boss' &&
+          Number.isSafeInteger(c.power) &&
+          c.power > 0,
+      )
+      .sort((a, b) => b.power - a.power)[0] ?? null
+  )
+}
+
+// 당일 보스 실측과 같은 장비의 과거 원본을 보존한다. 장비가 달라졌거나 원본이 없을 때만
+// 보스 프리셋의 계산 결과를 쓴다. 사냥 시점의 칭호와 안드로이드는 따라가지 않는다.
+function displayBoss(row, observed, calculation, catalogue) {
+  if (observed?.date === row.date) return observed
+  const candidate = bossEstimate(row, calculation)
+  if (!candidate) return observed
+  const items = row.sets[candidate.selected].map((i) => catalogue[i])
+  if (observed && distance(items, observed.items) === 0) return observed
+  return {
+    power: candidate.power,
+    preset: candidate.selected,
+    items,
+    calculated: true,
+    referenceDate:
+      calculation.references?.[candidate.selected - 1]?.date ?? null,
+    androidAvailable: false,
+  }
+}
+
+// 공개 장비 사전에는 선택된 보스 세팅만 담는다. 계산 날짜를 착용일로 기록하지 않는다.
 function bossCard(row, boss, pack) {
   const { date, live, avatar, job, world, level, exp } = row
   return {
@@ -168,6 +211,8 @@ function bossCard(row, boss, pack) {
     level,
     exp,
     bossDate: boss?.date ?? null,
+    calculated: boss?.calculated === true,
+    referenceDate: boss?.referenceDate ?? null,
     preset: boss?.preset ?? null,
     power: boss?.power ?? null,
     sets: [pack(boss?.items)],
@@ -190,8 +235,8 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
       )
 
     const records = []
-    // 계산기 입력은 공개 카드와 별도로 보관한다. 관리자용 최신 기록만 계산한다.
-    let adminRow, adminEquipment
+    // 공개 카드와 계산 중간값은 분리한다. 캐시된 근거와 조회한 날짜를 하나로 모은다.
+    const references = new Map()
     const { catalogue, pack } = createCatalogue()
     let profile,
       partial = false
@@ -261,9 +306,10 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
         job: b.character_class,
         level: b.character_level,
         stats: s,
+        equipment,
         worn: equipment?.item_equipment,
       }
-      if (adminRow) refinePower(adminRow, adminEquipment, [ref])
+      references.set(date, ref)
       records.unshift({
         date,
         live,
@@ -286,15 +332,8 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
         power,
       })
       const latest = records.at(-1)
-      if (!adminRow && store?.remember) {
-        adminEquipment = equipment
-        adminRow = {
-          ...latest,
-          powers: compare(s, equipment, b.character_class, b.character_level),
-        }
-      }
-      // 관리용 보정은 DB 캐시만 사용하고 넥슨에 추가 요청하지 않는다.
-      if (adminRow && live && api.cached && equipment) {
+      // 이전 6일의 보정 자료는 로컬 캐시만 읽는다. 외부 호출을 추가하지 않는다.
+      if (live && api.cached && equipment) {
         for (let offset = 1; offset <= 6; offset++) {
           const day = new Date(Date.parse(date) - offset * 86400000)
             .toISOString()
@@ -307,15 +346,14 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
             ),
           )
           if (basic && stats && gear)
-            refinePower(adminRow, equipment, [
-              {
-                date: day,
-                job: basic.character_class,
-                level: basic.character_level,
-                stats,
-                worn: gear.item_equipment,
-              },
-            ])
+            references.set(day, {
+              date: day,
+              job: basic.character_class,
+              level: basic.character_level,
+              stats,
+              equipment: gear,
+              worn: gear.item_equipment,
+            })
         }
       }
       publish({
@@ -335,28 +373,43 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
     // 같은 검색에서 확인한 이전 날짜의 보스 장비도 다음 날 판정에 쓸 수 있게 한다.
     const visible = createCatalogue()
     const cards = []
-    let previous = null
+    // 캐시의 장비도 똑같은 용도 판정을 통과해야 한다.
+    function isBossReference(ref) {
+      const gear = ref.equipment
+      const all = []
+      const sets = [0, 1, 2, 3].map(
+        (n) =>
+          (n ? gear?.['item_equipment_preset_' + n] : ref.worn)?.map(
+            (item) => all.push(item) - 1,
+          ) ?? [],
+      )
+      return (
+        classify({ preset: Number(gear?.preset_no), sets }, all).role === 'boss'
+      )
+    }
+    const pastBoss = [...references.values()].filter(isBossReference)
+    let previous = null,
+      adminRow
     for (const row of records) {
       previous = await dailyRecords(store, id.ocid, row, catalogue, previous)
-      cards.push(bossCard(row, previous, visible.pack))
+      // 시간순으로 이미 확인된 보스 착용일만 보정에 쓴다. 미래 정보와 계산치는 제외한다.
+      const { stats, equipment } = references.get(row.date)
+      const calculation = {
+        ...row,
+        powers: compare(stats, equipment, row.job, row.level),
+      }
+      const past = pastBoss.filter((ref) => ref.date < row.date)
+      refinePower(calculation, equipment, past)
+      const selected = displayBoss(row, previous, calculation, catalogue)
+      cards.push(bossCard(row, selected, visible.pack))
+      adminRow = calculation
     }
     // 관리자에게만 최근 검색 시점의 실제 착용값과 미착용 후보 추정값을 남긴다.
     // 관측한 보스 최고값은 별도 기록이다. 관리 집계 장애가 일반 검색을 막지 않게 한다.
     if (store?.remember) {
       const latest = records.at(-1)
       // 실착이 보스가 아닌 경우에만 미착용 보스 후보 중 가장 높은 계산값을 따로 저장한다.
-      const comparison =
-        latest.role === 'boss'
-          ? null
-          : adminRow.powers
-              .map((power, i) => ({ selected: i + 1, power }))
-              .filter(
-                (c) =>
-                  c.selected !== latest.preset &&
-                  latest.roles[c.selected - 1] === 'boss' &&
-                  Number.isFinite(c.power),
-              )
-              .sort((a, b) => b.power - a.power)[0]
+      const comparison = bossEstimate(latest, adminRow)
       try {
         await store.remember(
           id.ocid,
@@ -365,7 +418,7 @@ export function createLookup(api, registerAvatar, store, clock = Date.now) {
           profile.character_class,
           latest,
           comparison ?? null,
-          // 계산기 결과는 관리 테이블로만 보내며 공개 records에는 추가하지 않는다.
+          // 전체 프리셋 계산표는 관리자에게만 제공한다. 공개 카드는 선택한 보스 한 건만 받는다.
           adminRow.powers.map((power, i) => ({
             power,
             actual: i + 1 === latest.preset,

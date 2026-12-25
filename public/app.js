@@ -128,9 +128,11 @@ async function start(period, requestedName = name, refreshToday = false) {
           : refreshToday
             ? !data.fetchedAt
               ? '오늘 전투력이나 장비가 누락됐어요. 잠시 후 다시 시도해 주세요.'
-              : rows.at(-1).bossDate
-                ? '보스 장비 착용일 · ' + rows.at(-1).bossDate
-                : '아직 보스 착용 기록이 없어요.'
+              : rows.at(-1).calculated
+                ? '오늘 보스 프리셋의 예상 전투력을 계산했어요.'
+                : rows.at(-1).bossDate
+                  ? '보스 장비 착용일 · ' + rows.at(-1).bossDate
+                  : '아직 보스 착용 기록이 없어요.'
             : data.shortHistory
               ? '캐릭터 생성일 ' +
                 data.createdDate +

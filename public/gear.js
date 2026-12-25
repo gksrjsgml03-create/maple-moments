@@ -199,7 +199,7 @@ const gearUI = (() => {
     root.append(summary)
     // 칭호와 안드로이드는 일반 장비 강화 옵션이 없어 전용 설명만 표시한다.
     if (!item.item_total_option) {
-      root.append(el('p', '해당 날짜 실제 착용', 'equippedNote'))
+      root.append(el('p', '장비 세부 정보', 'equippedNote'))
       if (item.item_description) root.append(el('p', item.item_description))
       return
     }
@@ -334,22 +334,24 @@ const gearUI = (() => {
     details.scrollTop = 0
   }
   function collect(row, catalogue, title) {
-    // 장비판·옵션창·모바일 비교의 날짜는 모두 실제 착용일이다.
+    // 장비판·옵션창·모바일 비교의 날짜는 원본 착용일 또는 추정에 사용한 프리셋의 조회일이다.
     const ids = row.sets[0]
     const items = [...(ids || []), ...(row.accessories || [])].map(
       (id) => catalogue[id],
     )
     const map = new Map(items.map((item) => [item.item_equipment_slot, item]))
-    const subtitle = !row.bossDate
-      ? '기록 없음'
-      : (row.date === row.bossDate ? '보스 착용 최고' : '최근 보스 착용') +
-        (row.preset ? ' ' + row.preset + '번' : '')
+    const subtitle = row.calculated
+      ? '보스 ' + row.preset + '번 · 미착용 추정'
+      : !row.bossDate
+        ? '기록 없음'
+        : (row.date === row.bossDate ? '보스 착용 최고' : '최근 보스 착용') +
+          (row.preset ? ' ' + row.preset + '번' : '')
     // 별도 조회에 실패했을 때 아이템이 사라진 것처럼 변경 표시를 붙이지 않는다.
     const unavailable = (slot) =>
       slot === '안드로이드'
         ? row.androidAvailable === false
         : slot === '칭호'
-          ? !row.sets?.[0]?.length
+          ? row.calculated || !row.sets?.[0]?.length
           : !ids?.length
     return { title, date: row.bossDate || row.date, subtitle, map, unavailable }
   }
@@ -490,7 +492,7 @@ const gearUI = (() => {
     // 오늘 처음 생성한 캐릭터의 결산은 단일 장비창으로 연결한다.
     if (!row && first === last) row = first
     // 같은 착용 기록을 재사용한 날은 비교 대상으로 중복해서 열지 않는다.
-    if (row && previous?.bossDate === row.bossDate) previous = null
+    if (row?.bossDate && previous?.bossDate === row.bossDate) previous = null
     const compare = !row
     toggle.textContent = compare ? '장비 비교' : '장비 보기'
     panels.replaceChildren()
